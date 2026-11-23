@@ -15,7 +15,8 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 
 // ---------- 設定 ----------
 const DEFAULT_KEYS = { next: ['ArrowRight', 'ArrowDown', 'PageDown', 'Enter', ' '], prev: ['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'], play: [' '], nextSong: [], prevSong: [] };
-const defaults = { autoFit: true, beatSync: true, beatEm: 2, followTempo: true, rangeOn: true, rangeStyle: 'bracket', colorsByTheme: {}, fontSize: 30, keys: DEFAULT_KEYS, lyricScale: 1, chordScale: 1, colors: {}, custom: null, preset: '', theme: 'dark', beatsPerChord: 4, click: false, tapJump: true };
+const defaults = { autoFit: true, // (文字サイズの固定は、曲ごとに、別に覚える)
+  beatSync: true, beatEm: 2, followTempo: true, rangeOn: true, rangeStyle: 'bracket', colorsByTheme: {}, fontSize: 30, keys: DEFAULT_KEYS, lyricScale: 1, chordScale: 1, colors: {}, custom: null, preset: '', theme: 'dark', beatsPerChord: 4, click: false, tapJump: true };
 let settings = { ...defaults };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('cs.settings') || '{}')); } catch {}
 const MIN_FONT = 4; // 小さい画面(スマホの縦持ちなど)でも、自動幅で全ての行が1段に収まるよう、下限を小さくしてある
@@ -2090,6 +2091,7 @@ function renderPlayer() {
   $('#prevSong').classList.toggle('hidden', !(set && idx > 0));
   $('#nextSong').classList.toggle('hidden', !(set && idx >= 0 && idx < order.length - 1));
   if (set && idx >= 0) $('#pMeta').textContent = '【' + set.name + ' ' + (idx + 1) + '/' + order.length + '】 ' + $('#pMeta').textContent;
+  updateAutoFitBtn(); // 自動幅/固定の表示は、曲ごと
   $('#liveBar').classList.toggle('noSet', !set); // セットリスト以外では、メモだけ(手書き・省略は、セットリスト専用)
   if (!set && liveTool !== null && liveTool !== 'memo') setLiveTool(liveTool);
   renderScore();
@@ -2531,22 +2533,45 @@ function fitWidth({ silent = false } = {}) {
 }
 // 画面幅に合わせる設定(初期値はオン)のときは、曲を開いたとき・画面の大きさや向きが変わったとき・表示が変わったときに、自動で合わせる。
 // 自分で文字サイズを変えたときは自動調整をオフにして(固定)、ヘッダーのボタンでオンに戻せる
-const refit = () => { if (settings.autoFit) fitWidth({ silent: true }); else reflowLines(); };
+// 文字サイズ(幅)の固定は、曲ごと(セットリストから開いたときは、セットリストごと・曲ごと)に、この端末だけで覚える。
+// ほかの曲には、うつらない(固定していない曲は、いつも、画面の幅に自動で合わせる)。画面の大きさは、端末ごとに違うので、同期はしない
+const fitKey = () => (playCtx ? playCtx.setId : '') + ':' + cur.id;
+const fitMap = () => { try { return JSON.parse(localStorage.getItem('cs.fit') || '{}'); } catch { return {}; } };
+const lockedFont = () => (cur ? fitMap()[fitKey()] || null : null);
+const autoFitOn = () => lockedFont() == null;
+function setLockedFont(px) {
+  const m = fitMap();
+  if (px == null) delete m[fitKey()]; else m[fitKey()] = px;
+  try { localStorage.setItem('cs.fit', JSON.stringify(m)); } catch {}
+}
+const refit = () => {
+  const lf = lockedFont();
+  if (lf == null) fitWidth({ silent: true });
+  else { settings.fontSize = lf; applySettings(); reflowLines(); } // この曲は固定: 固定したときの文字サイズにする
+};
 function updateAutoFitBtn() {
+  const on = !cur || autoFitOn();
   const b = $('#btnAutoFit');
-  b.classList.toggle('on', settings.autoFit);
-  b.textContent = settings.autoFit ? '自動幅' : '🔒固定'; // 文字数が同じなので、切り替わってもボタンの幅は変わらない
-  b.title = settings.autoFit ? '画面の幅に自動で合わせています(押すと、いまの文字サイズで固定)' : '文字サイズを固定しています(押すと、画面の幅に自動で合わせる)';
+  b.classList.toggle('on', on);
+  b.textContent = on ? '自動幅' : '🔒固定'; // 文字数が同じなので、切り替わってもボタンの幅は変わらない
+  b.title = on ? 'この曲は、画面の幅に自動で合わせています(押すと、いまの文字サイズで固定)' : 'この曲の文字サイズを固定しています(押すと、画面の幅に自動で合わせる)。ほかの曲には、関係しません';
 }
 function setAutoFit(on, { quiet = false } = {}) {
-  settings.autoFit = on;
-  applySettings();
+  if (!cur) return;
+  setLockedFont(on ? null : settings.fontSize);
   updateAutoFitBtn();
   if (on) fitWidth({ silent: true });
-  if (!quiet) toast(on ? '画面の幅に自動で合わせます' : '文字サイズを固定しました(自動調整オフ)');
+  if (!quiet) toast(on ? 'この曲を、画面の幅に自動で合わせます' : 'この曲の文字サイズを固定しました(ほかの曲には、関係しません)');
 }
-$('#btnAutoFit').onclick = () => setAutoFit(!settings.autoFit);
-const manualFont = (px) => { if (settings.autoFit) setAutoFit(false); setFont(px); };
+$('#btnAutoFit').onclick = () => setAutoFit(!autoFitOn());
+const manualFont = (px) => {
+  const v = Math.max(MIN_FONT, Math.min(60, Math.round(px * 10) / 10));
+  const was = autoFitOn();
+  setLockedFont(v);
+  if (was) toast('この曲の文字サイズを固定しました(ほかの曲には、関係しません)');
+  updateAutoFitBtn();
+  setFont(v);
+};
 // 画面の大きさ・向きの変化を検知して、自動で合わせ直す(幅が2px以上変わったときだけ)。
 // ResizeObserver に加えて、resize / orientationchange も見る(片方が届かない環境の保険)
 (() => {
@@ -2967,8 +2992,8 @@ $('#btnSettings').onclick = openSettings;
 $('#btnSettings2').onclick = openSettings;
 $('#settingsDlg').addEventListener('input', (e) => {
   if (e.target.id === 'sFont') { // 文字サイズのスライダーを動かしたときだけ(自動で合わせた小数の値を、ほかの操作で上書きしない)
-    if (settings.autoFit) { settings.autoFit = false; updateAutoFitBtn(); toast('文字サイズを固定しました(自動調整オフ)'); } // 自分で変えたら、固定する
     settings.fontSize = Number($('#sFont').value);
+    if (cur && !$('#player').classList.contains('hidden')) { if (autoFitOn()) toast('この曲の文字サイズを固定しました(ほかの曲には、関係しません)'); setLockedFont(settings.fontSize); updateAutoFitBtn(); } // 自分で変えたら、この曲だけ、固定する
     $('#oFont').textContent = settings.fontSize + 'px';
   }
   settings.lyricScale = Number($('#sLyric').value);
