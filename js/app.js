@@ -3869,12 +3869,19 @@ let snCrop = null;       // 切り抜く範囲(元の画像の座標)
 let snPdf = null, snPage = 1;
 let snipPending = null;  // 置く前の切り抜き { img, w, h, replaceId }
 let snipStart = null;    // 小節の範囲の、はじめ { b, ci }
+// 同じPDF(画像)から、続けて何か所も切り抜けるように、読み込んだファイルと、ページ・表示位置は、覚えておく
+let snWrapScroll = 0;
 function openSnipDlg() {
-  snSrc = null; snCrop = null; snPdf = null;
-  $('#snPages').classList.add('hidden');
-  $('#snOk').disabled = true; $('#snUseAll').disabled = true;
-  const c = $('#snCanvas'); c.width = 10; c.height = 10;
+  snCrop = null;
+  $('#snPages').classList.toggle('hidden', !(snPdf && snPdf.numPages > 1));
+  $('#snOk').disabled = true; $('#snUseAll').disabled = !snSrc;
+  const c = $('#snCanvas');
+  if (snSrc) {
+    snDraw();
+    $('#snHint').textContent = '続けて、次の部分を、なぞって囲んでください(同じファイルを、表示しています。別のファイルは「画像・PDFを選ぶ」)。終わるときは「終了」。';
+  } else { c.width = 10; c.height = 10; }
   $('#snipDlg').showModal();
+  requestAnimationFrame(() => { $('#snWrap').scrollTop = snWrapScroll; }); // 前回、見ていた位置
 }
 $('#snipDlg').addEventListener('close', () => { if (liveTool === 'snip' && !snipPending) setLiveTool('snip'); });
 async function snRenderPage() {
@@ -3993,7 +4000,7 @@ function startSnipPlace(pending) {
   liveTool = null; setLiveTool('snipPlace');
   toast('譜面を置く小節を、「はじめ」→「おわり」の順に、タップしてください(1小節だけなら、同じ小節を2回)');
 }
-$('#snOk').onclick = () => { if (!snCrop) return; const p = snEncode(snCrop); $('#snipDlg').close(); startSnipPlace(p); };
+$('#snOk').onclick = () => { if (!snCrop) return; const p = snEncode(snCrop); snWrapScroll = $('#snWrap').scrollTop; $('#snipDlg').close(); startSnipPlace(p); };
 $('#snUseAll').onclick = () => { if (!snSrc) return; const p = snEncode({ x: 0, y: 0, w: snSrc.width, h: snSrc.height }); $('#snipDlg').close(); startSnipPlace(p); };
 async function snipPlaceTap(e) {
   const blk = e.target.closest('.blk'), cell = e.target.closest('.cell');
@@ -4020,7 +4027,8 @@ async function snipPlaceTap(e) {
   setLiveTool('snipPlace'); // 置き終わったら、選ぶモードを終える
   renderScore();
   setPos(keep, { scroll: false });
-  toast(`${from + 1}〜${to + 1}小節目に、譜面を置きました(タップすると、位置の変更・削除ができます: ライブメモの「譜面」)`);
+  toast(`${from + 1}〜${to + 1}小節目に、譜面を置きました(長押しで、位置の変更・削除)`);
+  if (!p.replaceId) setTimeout(() => setLiveTool('snip'), 700); // 続けて、同じファイルから、次の部分を切り抜ける
 }
 // 置いた譜面を、小節の範囲の位置と幅に合わせる(文字サイズや画面の幅が変わるたびに)
 function layoutSnips() {
