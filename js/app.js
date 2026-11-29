@@ -2250,6 +2250,17 @@ function renderScore() {
       segs.querySelectorAll('.cell').forEach((c) => { cell = c; endMark(); });
       row.append(segs);
       blkEl.append(add, row);
+      // 譜面の切り抜き(画像): この行の、指定した小節の範囲に合わせて、行の上か下に表示する(位置と幅は、layoutSnips で合わせる)
+      (cur.snips || []).filter((x) => x.b === idx).forEach((x) => {
+        const box = el('div', 'snips ' + (x.pos === 'above' ? 'above' : 'below'));
+        const d = el('div', 'snip');
+        d.dataset.id = x.id;
+        const im = el('img');
+        im.src = x.img; im.alt = '譜面'; im.draggable = false;
+        d.append(im);
+        box.append(d);
+        if (x.pos === 'above') blkEl.insertBefore(box, row); else row.after(box);
+      });
       (memoMap.get(si + ':' + li) || []).forEach((m) => {
         const box = el('div', 'memo');
         box.dataset.g = idx;
@@ -2426,6 +2437,8 @@ function hitsNowChord(e) {
   return rs.some((r) => e.clientX >= r.left - m && e.clientX <= r.right + m && e.clientY >= r.top - m && e.clientY <= r.bottom + m);
 }
 $('#score').addEventListener('click', (e) => {
+  if (liveTool === 'snipPlace') return snipPlaceTap(e); // 譜面の切り抜きを置く、小節の範囲を選ぶ
+  if (liveTool === 'snip') { const sn = e.target.closest('.snip'); if (sn) return openSnipMenu(sn.dataset.id); return; }
   if (liveTool === 'skipLine' || liveTool === 'skipBar') return liveSkipTap(e); // ライブ編集: 省略する行・小節を、タップで選ぶ
   if (inkToolOn()) return; // 手書き中は、タップで行を移動しない
   if (memoMode || !settings.tapJump) return;
@@ -2491,6 +2504,7 @@ function layoutCells() {
       d.it.rng.style.width = Math.max(2, next - d.x - 3) + 'px';
     }
   }));
+  layoutSnips();
   queueInk();
 }
 
@@ -3810,6 +3824,9 @@ function setLiveTool(t) {
   memoMode = liveTool === 'memo';
   $('#score').classList.toggle('memo-mode', memoMode);
   if (memoMode) toast('メモ: 行の「＋ メモ」を押してください(メモをタップで編集)');
+  $('#score').classList.toggle('live-snip', liveTool === 'snip' || liveTool === 'snipPlace');
+  if (liveTool === 'snip') openSnipDlg();
+  if (liveTool !== 'snipPlace') document.querySelectorAll('.cell.snipsel').forEach((c) => c.classList.remove('snipsel'));
   if (liveTool === 'erase') toast('消しゴムモード: ペンでなぞった線を消します');
   if (liveTool === 'skipLine') toast('省略したい行を、タップしてください(もう一度タップで、復元)');
   if (liveTool === 'skipBar') toast('省略したい小節を、タップしてください(もう一度タップで、復元)');
@@ -3842,6 +3859,177 @@ $('#btnLive').onclick = () => {
   const first = playSet() ? 'pen' : 'memo'; // ライブメモを開いたら、手書き(セットリスト以外では、メモ)を、オンにしておく
   if (liveTool !== first) setLiveTool(first);
 };
+
+// ---------- 譜面の切り抜き(リフなどを、五線譜のまま表示) ----------
+// PDFや画像(スクリーンショット)から、楽譜の一部を切り抜き、コード譜の「この行の、この小節から、この小節まで」に合わせて表示する。
+// 音符を読み取って作り直すのではなく、切り抜いた画像を、小節の幅に合わせて、拡大・縮小して置く(読み取りの誤りがなく、元の楽譜のまま)。
+// 曲に保存する(どのセットリストでも出る。同期の対象)
+let snSrc = null;        // 元の画像(PDFのページ)を、高い解像度で描いたキャンバス
+let snCrop = null;       // 切り抜く範囲(元の画像の座標)
+let snPdf = null, snPage = 1;
+let snipPending = null;  // 置く前の切り抜き { img, w, h, replaceId }
+let snipStart = null;    // 小節の範囲の、はじめ { b, ci }
+function openSnipDlg() {
+  snSrc = null; snCrop = null; snPdf = null;
+  $('#snPages').classList.add('hidden');
+  $('#snOk').disabled = true; $('#snUseAll').disabled = true;
+  const c = $('#snCanvas'); c.width = 10; c.height = 10;
+  $('#snipDlg').showModal();
+}
+$('#snipDlg').addEventListener('close', () => { if (liveTool === 'snip' && !snipPending) setLiveTool('snip'); });
+async function snRenderPage() {
+  const page = await snPdf.getPage(snPage);
+  const vp0 = page.getViewport({ scale: 1 });
+  const vp = page.getViewport({ scale: Math.min(4, 2200 / vp0.width) }); // 切り抜いても、くっきり見える解像度で描く
+  const c = document.createElement('canvas');
+  c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+  await page.render({ canvasContext: ctx, viewport: vp }).promise;
+  snSrc = c; snCrop = null;
+  $('#snPageLabel').textContent = ` ${snPage} / ${snPdf.numPages} `;
+  snDraw();
+}
+$('#snFile').onchange = async (e) => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  try {
+    if (/pdf/i.test(f.type) || /\.pdf$/i.test(f.name)) {
+      const lib = await loadPdfJs();
+      snPdf = await lib.getDocument({ data: await f.arrayBuffer() }).promise;
+      snPage = 1;
+      $('#snPages').classList.toggle('hidden', snPdf.numPages < 2);
+      await snRenderPage();
+    } else {
+      const url = URL.createObjectURL(f);
+      const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+      const c = document.createElement('canvas');
+      c.width = im.naturalWidth; c.height = im.naturalHeight;
+      const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(im, 0, 0);
+      URL.revokeObjectURL(url);
+      snSrc = c; snCrop = null; snPdf = null;
+      $('#snPages').classList.add('hidden');
+      snDraw();
+    }
+    $('#snHint').textContent = '使いたい部分(リフなど)を、指やペンで、なぞって囲んでください。囲み直すと、やり直せます。';
+    $('#snUseAll').disabled = false;
+  } catch (err) { toast('読み込めませんでした: ' + (err.message || err)); }
+};
+$('#snPrev').onclick = () => { if (snPdf && snPage > 1) { snPage--; snRenderPage(); } };
+$('#snNext').onclick = () => { if (snPdf && snPage < snPdf.numPages) { snPage++; snRenderPage(); } };
+function snDraw() { // 選んだ画像と、切り抜く範囲(外側を暗く)を、表示する
+  const c = $('#snCanvas');
+  if (!snSrc) return;
+  c.width = snSrc.width; c.height = snSrc.height;
+  const ctx = c.getContext('2d');
+  ctx.drawImage(snSrc, 0, 0);
+  if (snCrop) {
+    const { x, y, w, h } = snCrop;
+    ctx.fillStyle = 'rgba(0,0,0,.45)';
+    ctx.fillRect(0, 0, c.width, y); ctx.fillRect(0, y + h, c.width, c.height - y - h);
+    ctx.fillRect(0, y, x, h); ctx.fillRect(x + w, y, c.width - x - w, h);
+    ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = Math.max(3, c.width / 400); ctx.strokeRect(x, y, w, h);
+  }
+  $('#snOk').disabled = !snCrop;
+}
+(() => { // なぞって、切り抜く範囲を決める
+  const c = $('#snCanvas');
+  let st = null;
+  const pt = (e) => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height]; };
+  c.addEventListener('pointerdown', (e) => { if (!snSrc) return; e.preventDefault(); try { c.setPointerCapture(e.pointerId); } catch {} st = pt(e); snCrop = null; });
+  c.addEventListener('pointermove', (e) => {
+    if (!st) return;
+    const [x, y] = pt(e);
+    snCrop = { x: Math.min(st[0], x), y: Math.min(st[1], y), w: Math.abs(x - st[0]), h: Math.abs(y - st[1]) };
+    snDraw();
+  });
+  const end = () => { if (st && snCrop && (snCrop.w < 8 || snCrop.h < 8)) snCrop = null; st = null; snDraw(); };
+  c.addEventListener('pointerup', end);
+  c.addEventListener('pointercancel', end);
+})();
+function snEncode(crop) { // 切り抜いた部分を、画像(WebP、なければJPEG)にする。大きすぎるときは、縮める
+  const k = Math.min(1, 1600 / crop.w);
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(crop.w * k)); c.height = Math.max(1, Math.round(crop.h * k));
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+  ctx.drawImage(snSrc, crop.x, crop.y, crop.w, crop.h, 0, 0, c.width, c.height);
+  let url = c.toDataURL('image/webp', 0.86);
+  if (!url.startsWith('data:image/webp')) url = c.toDataURL('image/jpeg', 0.88);
+  return { img: url, w: c.width, h: c.height };
+}
+function startSnipPlace(pending) {
+  snipPending = pending;
+  snipStart = null;
+  liveTool = null; setLiveTool('snipPlace');
+  toast('譜面を置く小節を、「はじめ」→「おわり」の順に、タップしてください(1小節だけなら、同じ小節を2回)');
+}
+$('#snOk').onclick = () => { if (!snCrop) return; const p = snEncode(snCrop); $('#snipDlg').close(); startSnipPlace(p); };
+$('#snUseAll').onclick = () => { if (!snSrc) return; const p = snEncode({ x: 0, y: 0, w: snSrc.width, h: snSrc.height }); $('#snipDlg').close(); startSnipPlace(p); };
+async function snipPlaceTap(e) {
+  const blk = e.target.closest('.blk'), cell = e.target.closest('.cell');
+  if (!blk || !cell) return;
+  const b = Number(blk.dataset.block);
+  const cells = [...blk.querySelectorAll('.line .cell')];
+  const ci = cells.indexOf(cell);
+  if (ci < 0) return;
+  if (!snipStart || snipStart.b !== b) { // はじめの小節
+    document.querySelectorAll('.cell.snipsel').forEach((c) => c.classList.remove('snipsel'));
+    snipStart = { b, ci };
+    cell.classList.add('snipsel');
+    toast('つぎに、おわりの小節をタップしてください(同じ行の中)');
+    return;
+  }
+  const from = Math.min(snipStart.ci, ci), to = Math.max(snipStart.ci, ci);
+  const p = snipPending;
+  snipPending = null; snipStart = null;
+  cur.snips = cur.snips || [];
+  if (p.replaceId) { const x = cur.snips.find((q) => q.id === p.replaceId); if (x) Object.assign(x, { b, from, to }); }
+  else cur.snips.push({ id: 'p' + Date.now().toString(36), b, from, to, img: p.img, w: p.w, h: p.h, pos: 'below' });
+  await persist();
+  const keep = pos;
+  setLiveTool('snipPlace'); // 置き終わったら、選ぶモードを終える
+  renderScore();
+  setPos(keep, { scroll: false });
+  toast(`${from + 1}〜${to + 1}小節目に、譜面を置きました(タップすると、位置の変更・削除ができます: ライブメモの「譜面」)`);
+}
+// 置いた譜面を、小節の範囲の位置と幅に合わせる(文字サイズや画面の幅が変わるたびに)
+function layoutSnips() {
+  document.querySelectorAll('#score .snips').forEach((box) => {
+    const blk = box.closest('.blk');
+    const b = Number(blk.dataset.block);
+    const cells = [...blk.querySelectorAll('.line .cell')];
+    const rc = box.getBoundingClientRect();
+    let maxH = 0;
+    box.querySelectorAll('.snip').forEach((d) => {
+      const x = (cur.snips || []).find((q) => q.id === d.dataset.id);
+      if (!x || !cells.length) return;
+      const a = cells[Math.min(x.from, cells.length - 1)], z = cells[Math.min(x.to, cells.length - 1)];
+      const ra = a.getBoundingClientRect(), rz = z.getBoundingClientRect();
+      const left = (ra.left - rc.left) / inkZ;
+      const right = Math.abs(rz.top - ra.top) < 4 ? (rz.right - rc.left) / inkZ : Math.max(...cells.filter((c) => Math.abs(c.getBoundingClientRect().top - ra.top) < 4).map((c) => (c.getBoundingClientRect().right - rc.left) / inkZ));
+      const w = Math.max(20, right - left), h = w * x.h / x.w;
+      d.style.left = left + 'px'; d.style.width = w + 'px'; d.style.height = h + 'px';
+      maxH = Math.max(maxH, h);
+    });
+    box.style.height = maxH + 'px';
+  });
+}
+let snipMenuId = null;
+function openSnipMenu(id) {
+  const x = (cur.snips || []).find((q) => q.id === id);
+  if (!x) return;
+  snipMenuId = id;
+  $('#smImg').src = x.img;
+  $('#smInfo').textContent = `${x.b + 1}行目の、${x.from + 1}〜${x.to + 1}小節目`;
+  $('#smPos').textContent = x.pos === 'above' ? '下に表示する' : '上に表示する';
+  $('#snipMenuDlg').showModal();
+}
+const snipRe = async () => { await persist(); const keep = pos; renderScore(); setPos(keep, { scroll: false }); };
+$('#smPos').onclick = async () => { const x = cur.snips.find((q) => q.id === snipMenuId); x.pos = x.pos === 'above' ? 'below' : 'above'; $('#snipMenuDlg').close(); await snipRe(); };
+$('#smDel').onclick = async () => { if (!confirm('この譜面の切り抜きを、削除します')) return; cur.snips = cur.snips.filter((q) => q.id !== snipMenuId); $('#snipMenuDlg').close(); await snipRe(); };
+$('#smRange').onclick = () => { const x = cur.snips.find((q) => q.id === snipMenuId); $('#snipMenuDlg').close(); startSnipPlace({ replaceId: x.id }); };
 
 // ---------- コードのその場編集(コードをダブルタップ) ----------
 // 光っているコードに限らず、コードの文字の上をダブルタップすると、そのコードを直せる。

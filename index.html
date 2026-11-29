@@ -156,6 +156,7 @@
     <nav id="minimap"></nav>
     <div id="liveBar" class="hidden">
       <button data-tool="memo" title="メモ: 行の「＋ メモ」を押して、演奏メモ(ブレイク・キメなど)を書く" aria-label="メモ"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14v12l-5 5H5z"/><path d="M14 21v-5h5M8 9h8M8 13h4"/></svg><span class="lbl">メモ</span></button>
+      <button data-tool="snip" title="譜面: PDFや画像から、楽譜の一部を切り抜いて、小節の範囲に合わせて表示する(すでにある譜面をタップで、位置変更・削除)" aria-label="譜面"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 10h18M3 14h18M3 18h18"/><circle cx="9" cy="15" r="2" fill="currentColor"/><path d="M11 15V6"/></svg><span class="lbl">譜面</span></button>
       <span class="lvsep setonly"></span>
       <button data-tool="pen" title="手書き(Sペンで書く。指は、スクロール)" aria-label="手書き"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 013 3L8 19z"/><path d="M14.5 6.5l3 3"/></svg></button>
       <button data-tool="erase" title="消しゴムモード(なぞった線を消す)" aria-label="消しゴム"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20H9L4 15a2 2 0 010-2.8l8-8a2 2 0 012.8 0l5 5a2 2 0 010 2.8L13 19"/><path d="M8 11l6 6"/></svg></button>
@@ -296,6 +297,33 @@
     <div class="row"><label class="filebtn">ファイルから読む<input id="riFile" type="file" accept=".csv,.tsv,.txt,text/csv,text/plain,text/tab-separated-values" hidden></label></div>
     <p id="riInfo" class="hint"></p>
     <div class="row end"><button value="cancel">キャンセル</button><button type="button" id="riGo" class="primary" disabled>取り込む</button></div>
+  </form>
+</dialog>
+
+<dialog id="snipDlg" class="wide">
+  <form method="dialog">
+    <h3>譜面を切り抜く</h3>
+    <div class="row">
+      <label class="filebtn">画像・PDFを選ぶ<input id="snFile" type="file" accept="image/*,application/pdf,.pdf" hidden></label>
+      <span id="snPages" class="hidden"><button type="button" id="snPrev">‹ 前のページ</button><span id="snPageLabel"></span><button type="button" id="snNext">次のページ ›</button></span>
+    </div>
+    <p class="hint" id="snHint">PDFや、楽譜のスクリーンショットを選んでください。表示されたら、使いたい部分を、指やペンで、なぞって囲みます。</p>
+    <div id="snWrap"><canvas id="snCanvas"></canvas></div>
+    <div class="row end"><button value="cancel">キャンセル</button><button type="button" id="snUseAll">全体を使う</button><button type="button" id="snOk" class="primary" disabled>この範囲で決定 → 小節を選ぶ</button></div>
+  </form>
+</dialog>
+
+<dialog id="snipMenuDlg">
+  <form method="dialog">
+    <h3>譜面の切り抜き</h3>
+    <img id="smImg" alt="譜面" class="smimg">
+    <p class="hint" id="smInfo"></p>
+    <div class="row">
+      <button type="button" id="smPos">上に表示する</button>
+      <button type="button" id="smRange">小節の範囲を選び直す</button>
+      <button type="button" id="smDel" class="danger">削除</button>
+    </div>
+    <div class="row end"><button value="cancel">閉じる</button></div>
   </form>
 </dialog>
 
