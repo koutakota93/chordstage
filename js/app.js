@@ -3912,7 +3912,7 @@ $('#snFile').onchange = async (e) => {
       $('#snPages').classList.add('hidden');
       snDraw();
     }
-    $('#snHint').textContent = '使いたい部分(リフなど)を、指やペンで、なぞって囲んでください。囲み直すと、やり直せます。';
+    $('#snHint').textContent = '使いたい部分(リフなど)を、指やペンで、なぞって囲みます。四隅の四角をつまむと大きさを、囲みの内側をつかむと位置を、直せます。外側をなぞると、囲み直します。';
     $('#snUseAll').disabled = false;
   } catch (err) { toast('読み込めませんでした: ' + (err.message || err)); }
 };
@@ -3930,21 +3930,49 @@ function snDraw() { // 選んだ画像と、切り抜く範囲(外側を暗く)�
     ctx.fillRect(0, 0, c.width, y); ctx.fillRect(0, y + h, c.width, c.height - y - h);
     ctx.fillRect(0, y, x, h); ctx.fillRect(x + w, y, c.width - x - w, h);
     ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = Math.max(3, c.width / 400); ctx.strokeRect(x, y, w, h);
+    // 四隅の、つまむところ(大きめの四角)
+    const hs = snHandle();
+    ctx.fillStyle = '#f59e0b'; ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(2, c.width / 600);
+    [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].forEach(([px, py]) => { ctx.fillRect(px - hs / 2, py - hs / 2, hs, hs); ctx.strokeRect(px - hs / 2, py - hs / 2, hs, hs); });
   }
   $('#snOk').disabled = !snCrop;
 }
-(() => { // なぞって、切り抜く範囲を決める
+// 切り抜く範囲: なぞって囲んだあと、四隅をつまんで大きさを、内側をつかんで位置を、何度でも直せる
+const snHandle = () => { const c = $('#snCanvas'); const r = c.getBoundingClientRect(); return (c.width / Math.max(1, r.width)) * 26; }; // 画面上で約26pxの四角
+(() => {
   const c = $('#snCanvas');
-  let st = null;
+  let drag = null; // { mode: 'new' | 'move' | 'corner', ... }
   const pt = (e) => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height]; };
-  c.addEventListener('pointerdown', (e) => { if (!snSrc) return; e.preventDefault(); try { c.setPointerCapture(e.pointerId); } catch {} st = pt(e); snCrop = null; });
-  c.addEventListener('pointermove', (e) => {
-    if (!st) return;
+  const norm = (x0, y0, x1, y1) => ({ x: Math.max(0, Math.min(x0, x1)), y: Math.max(0, Math.min(y0, y1)), w: Math.min(c.width, Math.max(x0, x1)) - Math.max(0, Math.min(x0, x1)), h: Math.min(c.height, Math.max(y0, y1)) - Math.max(0, Math.min(y0, y1)) });
+  c.addEventListener('pointerdown', (e) => {
+    if (!snSrc) return;
+    e.preventDefault();
+    try { c.setPointerCapture(e.pointerId); } catch {}
     const [x, y] = pt(e);
-    snCrop = { x: Math.min(st[0], x), y: Math.min(st[1], y), w: Math.abs(x - st[0]), h: Math.abs(y - st[1]) };
+    const hit = snHandle() * 0.9;
+    if (snCrop) {
+      const { x: cx, y: cy, w, h } = snCrop;
+      const corners = [[cx, cy, cx + w, cy + h], [cx + w, cy, cx, cy + h], [cx, cy + h, cx + w, cy], [cx + w, cy + h, cx, cy]]; // つまんだ角, 反対の角
+      const k = corners.findIndex(([px, py]) => Math.abs(px - x) < hit && Math.abs(py - y) < hit);
+      if (k >= 0) { drag = { mode: 'corner', ox: corners[k][2], oy: corners[k][3] }; return; }
+      if (x > cx && x < cx + w && y > cy && y < cy + h) { drag = { mode: 'move', dx: x - cx, dy: y - cy }; return; }
+    }
+    drag = { mode: 'new', sx: x, sy: y };
+    snCrop = null;
+  });
+  c.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const [x, y] = pt(e);
+    if (drag.mode === 'new' || drag.mode === 'corner') {
+      const ax = drag.mode === 'new' ? drag.sx : drag.ox, ay = drag.mode === 'new' ? drag.sy : drag.oy;
+      snCrop = norm(ax, ay, x, y);
+    } else {
+      const w = snCrop.w, h = snCrop.h;
+      snCrop = { x: Math.max(0, Math.min(c.width - w, x - drag.dx)), y: Math.max(0, Math.min(c.height - h, y - drag.dy)), w, h };
+    }
     snDraw();
   });
-  const end = () => { if (st && snCrop && (snCrop.w < 8 || snCrop.h < 8)) snCrop = null; st = null; snDraw(); };
+  const end = () => { if (drag && snCrop && (snCrop.w < 8 || snCrop.h < 8)) snCrop = null; drag = null; snDraw(); };
   c.addEventListener('pointerup', end);
   c.addEventListener('pointercancel', end);
 })();
@@ -4016,6 +4044,23 @@ function layoutSnips() {
     box.style.height = maxH + 'px';
   });
 }
+// 置いた譜面を長押し(または右クリック)すると、いつでも、メニュー(位置の変更・範囲の選び直し・削除)が出る
+(() => {
+  let t = 0, st = null;
+  const score = $('#score');
+  score.addEventListener('pointerdown', (e) => {
+    const sn = e.target.closest && e.target.closest('.snip');
+    if (!sn) return;
+    st = { x: e.clientX, y: e.clientY };
+    clearTimeout(t);
+    t = setTimeout(() => { st = null; try { navigator.vibrate && navigator.vibrate(15); } catch {} openSnipMenu(sn.dataset.id); }, 550);
+  });
+  const cancel = () => { clearTimeout(t); st = null; };
+  score.addEventListener('pointermove', (e) => { if (st && Math.hypot(e.clientX - st.x, e.clientY - st.y) > 10) cancel(); });
+  score.addEventListener('pointerup', cancel);
+  score.addEventListener('pointercancel', cancel);
+  score.addEventListener('contextmenu', (e) => { const sn = e.target.closest && e.target.closest('.snip'); if (sn) { e.preventDefault(); cancel(); openSnipMenu(sn.dataset.id); } });
+})();
 let snipMenuId = null;
 function openSnipMenu(id) {
   const x = (cur.snips || []).find((q) => q.id === id);
