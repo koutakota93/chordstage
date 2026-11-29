@@ -933,7 +933,10 @@ dialog.wide { width: min(900px, 96vw); }
 
 /* ---- 譜面の切り抜き ---- */
 #snWrap { max-height: 58vh; overflow: auto; border: 1px solid var(--line); border-radius: 12px; background: #fff; margin: 8px 0; }
-#snCanvas { display: block; width: 100%; height: auto; touch-action: none; cursor: crosshair; }
+#snCanvas { display: block; width: 100%; height: auto; touch-action: pan-x pan-y; cursor: grab; }
+#snWrap.selecting #snCanvas { touch-action: none; cursor: crosshair; }
+#snWrap.selecting { outline: 3px solid var(--accent); outline-offset: -3px; }
+#snSel.on { background: var(--accent); color: var(--accent-fg); font-weight: 800; }
 #snPages { display: inline-flex; align-items: center; gap: 6px; }
 .snips { position: relative; margin: 2px 0 4px; }
 .snip { position: absolute; top: 0; border-radius: 6px; overflow: hidden; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.25); }

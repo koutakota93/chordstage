@@ -3871,6 +3871,18 @@ let snipPending = null;  // 置く前の切り抜き { img, w, h, replaceId }
 let snipStart = null;    // 小節の範囲の、はじめ { b, ci }
 // 同じPDF(画像)から、続けて何か所も切り抜けるように、読み込んだファイルと、ページ・表示位置は、覚えておく
 let snWrapScroll = 0;
+// 範囲選択モード: オフのときは、指でページをスクロールする(縦に長いPDFでも、見たいところへ動かせる)。オンのときだけ、なぞって選ぶ
+let snSel = false;
+function setSnSel(on) {
+  snSel = on;
+  $('#snSel').classList.toggle('on', on);
+  $('#snSel').textContent = on ? '✂ 範囲選択: オン' : '✂ 範囲選択: オフ';
+  $('#snWrap').classList.toggle('selecting', on);
+  $('#snHint').textContent = !snSrc ? 'PDFや、楽譜のスクリーンショットを選んでください。'
+    : on ? 'なぞって囲みます。四隅の四角をつまむと大きさを、内側をつかむと位置を、直せます。スクロールするときは、範囲選択をオフに。'
+      : '指で、ページをスクロールして、使いたい部分を表示してから、「✂ 範囲選択」をオンにして、なぞって囲みます。';
+}
+$('#snSel').onclick = () => setSnSel(!snSel);
 function openSnipDlg() {
   snCrop = null;
   $('#snPages').classList.toggle('hidden', !(snPdf && snPdf.numPages > 1));
@@ -3878,8 +3890,8 @@ function openSnipDlg() {
   const c = $('#snCanvas');
   if (snSrc) {
     snDraw();
-    $('#snHint').textContent = '続けて、次の部分を、なぞって囲んでください(同じファイルを、表示しています。別のファイルは「画像・PDFを選ぶ」)。終わるときは「終了」。';
   } else { c.width = 10; c.height = 10; }
+  setSnSel(false); // 開いたときは、スクロール(範囲選択は、オフ)
   $('#snipDlg').showModal();
   requestAnimationFrame(() => { $('#snWrap').scrollTop = snWrapScroll; }); // 前回、見ていた位置
 }
@@ -3919,7 +3931,7 @@ $('#snFile').onchange = async (e) => {
       $('#snPages').classList.add('hidden');
       snDraw();
     }
-    $('#snHint').textContent = '使いたい部分(リフなど)を、指やペンで、なぞって囲みます。四隅の四角をつまむと大きさを、囲みの内側をつかむと位置を、直せます。外側をなぞると、囲み直します。';
+    setSnSel(false);
     $('#snUseAll').disabled = false;
   } catch (err) { toast('読み込めませんでした: ' + (err.message || err)); }
 };
@@ -3952,7 +3964,7 @@ const snHandle = () => { const c = $('#snCanvas'); const r = c.getBoundingClient
   const pt = (e) => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height]; };
   const norm = (x0, y0, x1, y1) => ({ x: Math.max(0, Math.min(x0, x1)), y: Math.max(0, Math.min(y0, y1)), w: Math.min(c.width, Math.max(x0, x1)) - Math.max(0, Math.min(x0, x1)), h: Math.min(c.height, Math.max(y0, y1)) - Math.max(0, Math.min(y0, y1)) });
   c.addEventListener('pointerdown', (e) => {
-    if (!snSrc) return;
+    if (!snSrc || !snSel) return; // 範囲選択がオフのときは、スクロールに任せる
     e.preventDefault();
     try { c.setPointerCapture(e.pointerId); } catch {}
     const [x, y] = pt(e);
