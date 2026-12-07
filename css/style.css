@@ -980,8 +980,11 @@ dialog.wide { width: min(900px, 96vw); }
 
 /* 歌詞の上の小さなコード(オン/オフは「コード」ボタン) */
 .lyu { display: inline-flex; flex-direction: column; align-items: flex-start; vertical-align: bottom; }
-.lyc { font-size: .45em; line-height: 1.3; min-height: 1.3em; padding-right: .3em; font-weight: 600; color: var(--chord, var(--accent)); white-space: pre; }
+.lyc { font-size: calc(1em * var(--lycs, .45)); line-height: 1.3; min-height: 1.3em; padding-right: .3em; font-weight: 600; color: var(--chord, var(--accent)); white-space: pre; }
 .lyt { white-space: pre-wrap; }
 #lyricView.lynoc .lyu { display: inline; }
 #lyricView.lynoc .lyc { display: none; }
 .lyl.cur .lyc { color: inherit; }
+#lyricView.lynoc #lcDown, #lyricView.lynoc #lcUp { display: none; }
+.lyl.lyi { font-size: calc(1em * var(--lycs, .45) * 1.15); font-weight: 600; color: var(--chord, var(--accent)); white-space: pre-wrap; }
+.lyl.lyi.cur { color: inherit; }

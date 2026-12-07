@@ -2044,7 +2044,7 @@ let parsed = null;   // パース結果
 let blocks = [];     // 1行ごとの要素 {s: セクション番号, chords: [...], el}
 let lineEls = [];
 let pos = 0;
-let lyricOn = false, lyricAll = false, lyCols = 0, lyChords = localStorage.getItem('lyChords') === '1', lyFs = Number(localStorage.getItem('lyFs')) || 44;
+let lyricOn = false, lyricAll = false, lyCols = 0, lyChords = localStorage.getItem('lyChords') === '1', lyCs = Number(localStorage.getItem('lyCs')) || 0.45, lyFs = Number(localStorage.getItem('lyFs')) || 44;
 let memoMode = false;
 
 // セットリストから開いたときは、そのセットリスト専用のキー・カポ(set.overrides)を優先する
@@ -4258,7 +4258,9 @@ function buildLyric() {
   let sec = -1, wrap;
   blocks.forEach((b, i) => {
     b.lyric = (b.ln.segs || []).filter((g) => g.text && !isRhythmOnly(g.text)).map((g) => g.text).join('').replace(/\s+/g, ' ').trim();
-    if (!b.lyric) return;
+    // コード表示のときは、歌詞のない行(間奏など)も、コードだけを小さく出す。ペダルでは、今までどおり飛ばす
+    const inst = !b.lyric && lyChords ? (b.ln.segs || []).map((g) => (g.bar ? '|' : g.chord ? disp(g.chord) : '')).filter(Boolean).join('  ') : '';
+    if (!b.lyric && !(inst && /[^|\s]/.test(inst))) return;
     if (b.s !== sec) {
       sec = b.s;
       wrap = el('div', 'lysec');
@@ -4266,8 +4268,8 @@ function buildLyric() {
       if (nm) wrap.append(el('div', 'lyh', nm));
       box.append(wrap);
     }
-    const d = el('div', 'lyl');
-    const us = (b.ln.segs || []).filter((g) => !g.bar && !g.time && ((g.text && !isRhythmOnly(g.text)) || g.chord));
+    const d = el('div', b.lyric ? 'lyl' : 'lyl lyi', b.lyric ? '' : inst);
+    const us = !b.lyric ? [] : (b.ln.segs || []).filter((g) => !g.bar && !g.time && ((g.text && !isRhythmOnly(g.text)) || g.chord));
     us.forEach((g, k) => {
       let t = g.text && !isRhythmOnly(g.text) ? g.text.replace(/\s+/g, ' ') : '';
       if (k === 0) t = t.trimStart();
@@ -4305,7 +4307,7 @@ function lyStride() {
 const lyPageOf = (d) => Math.floor((d.offsetLeft - parseFloat(getComputedStyle($('#lyBody')).paddingLeft) + 1) / lyStride());
 // dir=+1: 次のページの先頭の行 / -1: 前のページの先頭の行(なければ -1)
 function lyPageTarget(dir) {
-  const ls = [...document.querySelectorAll('#lyBody .lyl[data-block]')];
+  const ls = [...document.querySelectorAll('#lyBody .lyl[data-block]:not(.lyi)')];
   const c = ls.find((d) => Number(d.dataset.block) === pos);
   if (!c) return -1;
   const want = lyPageOf(c) + dir;
@@ -4340,6 +4342,7 @@ function lyricShow() {
   $('#lyAll').classList.toggle('on', lyricAll);
   if (!lyricOn) return;
   v.style.setProperty('--lyfs', lyFs + 'px');
+  v.style.setProperty('--lycs', lyCs);
   if (blocks.length && !blocks[pos].lyric) { // 歌詞のない行にいたら、いちばん近い歌詞の行へ
     let j = pos;
     while (j < blocks.length && !blocks[j].lyric) j++;
@@ -4361,7 +4364,10 @@ $('#lyAll').onclick = () => setLyric(true, true, 0);
 $('#ly2').onclick = () => setLyric(true, false, 2);
 $('#ly3').onclick = () => setLyric(true, false, 3);
 const lyZoom = (d) => { lyFs = Math.max(16, Math.min(160, lyFs + d)); localStorage.setItem('lyFs', lyFs); $('#lyricView').style.setProperty('--lyfs', lyFs + 'px'); setPos(pos); };
-$('#lyChord').onclick = () => { lyChords = !lyChords; localStorage.setItem('lyChords', lyChords ? '1' : '0'); lyricShow(); };
+$('#lyChord').onclick = () => { lyChords = !lyChords; localStorage.setItem('lyChords', lyChords ? '1' : '0'); buildLyric(); }; // 間奏の行の有無が変わるので、作り直す
+const lcZoom = (d) => { lyCs = Math.max(0.25, Math.min(1, Math.round((lyCs + d) * 100) / 100)); localStorage.setItem('lyCs', lyCs); lyricShow(); };
+$('#lcDown').onclick = () => lcZoom(-0.05);
+$('#lcUp').onclick = () => lcZoom(0.05);
 $('#lyDown').onclick = () => lyZoom(-4);
 $('#lyUp').onclick = () => lyZoom(4);
 if (window.ResizeObserver) new ResizeObserver(() => { if (lyricOn && lyricAll) lyFit(); else if (lyricOn && lyCols) setPos(pos); }).observe($('#lyricView'));
