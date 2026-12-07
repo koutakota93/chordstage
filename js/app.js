@@ -2044,7 +2044,7 @@ let parsed = null;   // パース結果
 let blocks = [];     // 1行ごとの要素 {s: セクション番号, chords: [...], el}
 let lineEls = [];
 let pos = 0;
-let lyricOn = false, lyricAll = false, lyCols = 0, lyChords = localStorage.getItem('lyChords') === '1', lyCs = Number(localStorage.getItem('lyCs')) || 0.45, lyFs = Number(localStorage.getItem('lyFs')) || 44;
+let lyricOn = false, lyricAll = false, lyCols = 0, lyAllK = Number(localStorage.getItem('lyAllK')) || 1, lyChords = localStorage.getItem('lyChords') === '1', lyCs = Number(localStorage.getItem('lyCs')) || 0.45, lyFs = Number(localStorage.getItem('lyFs')) || 44;
 let memoMode = false;
 
 // セットリストから開いたときは、そのセットリスト専用のキー・カポ(set.overrides)を優先する
@@ -4317,13 +4317,20 @@ function lyPageTarget(dir) {
 // 1ページに全部入る、いちばん大きな文字サイズを探す(列は、縦に入りきらなければ右へ増える)
 function lyFit() {
   const v = $('#lyricView'), b = $('#lyBody');
-  let lo = 10, hi = 160;
-  while (hi - lo > 1) {
-    const m = (lo + hi) >> 1;
-    v.style.setProperty('--lyfs', m + 'px');
-    if (b.scrollWidth <= b.clientWidth + 1) lo = m; else hi = m;
+  v.style.setProperty('--lycpx', Math.round(lyCs * 44) + 'px'); // コードの大きさは固定。歌詞だけを、収まる最大まで大きくする
+  let best = 10, bestN = 1;
+  for (let n = 1; n <= 4; n++) { // 1〜4列のうち、歌詞をいちばん大きくできる列数を選ぶ
+    v.style.setProperty('--lyn', n);
+    let lo = 10, hi = 200;
+    while (hi - lo > 1) {
+      const m = (lo + hi) >> 1;
+      v.style.setProperty('--lyfs', m + 'px');
+      if (b.scrollWidth <= b.clientWidth + 1) lo = m; else hi = m;
+    }
+    if (lo > best) { best = lo; bestN = n; }
   }
-  v.style.setProperty('--lyfs', lo + 'px');
+  v.style.setProperty('--lyn', bestN);
+  v.style.setProperty('--lyfs', Math.max(10, Math.floor(best * lyAllK)) + 'px');
 }
 function lyricShow() {
   const p = $('#player'), v = $('#lyricView');
@@ -4343,6 +4350,7 @@ function lyricShow() {
   if (!lyricOn) return;
   v.style.setProperty('--lyfs', lyFs + 'px');
   v.style.setProperty('--lycs', lyCs);
+  if (!lyricAll) v.style.removeProperty('--lycpx');
   if (blocks.length && !blocks[pos].lyric) { // 歌詞のない行にいたら、いちばん近い歌詞の行へ
     let j = pos;
     while (j < blocks.length && !blocks[j].lyric) j++;
@@ -4363,7 +4371,13 @@ $('#lyStep').onclick = () => setLyric(true, false, 0);
 $('#lyAll').onclick = () => setLyric(true, true, 0);
 $('#ly2').onclick = () => setLyric(true, false, 2);
 $('#ly3').onclick = () => setLyric(true, false, 3);
-const lyZoom = (d) => { lyFs = Math.max(16, Math.min(160, lyFs + d)); localStorage.setItem('lyFs', lyFs); $('#lyricView').style.setProperty('--lyfs', lyFs + 'px'); setPos(pos); };
+const lyZoom = (d) => {
+  if (lyricAll) { // 全体: 収まる最大の大きさに対する割合を変える(最大より大きくは、できない)
+    lyAllK = Math.max(0.4, Math.min(1, Math.round((lyAllK + d / 40) * 100) / 100));
+    localStorage.setItem('lyAllK', lyAllK);
+    return lyFit();
+  }
+  lyFs = Math.max(16, Math.min(160, lyFs + d)); localStorage.setItem('lyFs', lyFs); $('#lyricView').style.setProperty('--lyfs', lyFs + 'px'); setPos(pos); };
 $('#lyChord').onclick = () => { lyChords = !lyChords; localStorage.setItem('lyChords', lyChords ? '1' : '0'); buildLyric(); }; // 間奏の行の有無が変わるので、作り直す
 const lcZoom = (d) => { lyCs = Math.max(0.25, Math.min(1, Math.round((lyCs + d) * 100) / 100)); localStorage.setItem('lyCs', lyCs); lyricShow(); };
 $('#lcDown').onclick = () => lcZoom(-0.05);
