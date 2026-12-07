@@ -948,3 +948,24 @@ dialog.wide { width: min(900px, 96vw); }
 #liveBar.noSet > [data-tool="snip"] { display: inline-flex !important; }
 .snip { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 .snip img { pointer-events: none; }
+
+/* 歌詞モード: 歌詞の行だけを大きく表示(送り) / 1ページに全部(全体) */
+#player.lyric #score, #player.lyric #minimap, #player.lyric #liveBar, #player.lyric #inkCv { display: none; }
+#lyricView { position: absolute; inset: 0; overflow-y: auto; background: var(--bg); color: var(--fg); font-size: var(--lyfs, 44px); }
+#lyricView.hidden { display: none; }
+#lyBody { padding: 8vh 6vw 50vh; text-align: center; line-height: 1.6; }
+.lyh { font-size: .45em; color: var(--dim); letter-spacing: .08em; margin: 1.2em 0 .2em; }
+.lysec:first-child .lyh { margin-top: 0; }
+.lyl { padding: .1em .5em; border-radius: .4em; opacity: .55; cursor: pointer; transition: opacity .15s, background .15s; }
+.lyl.past { opacity: .3; }
+.lyl.cur { opacity: 1; font-weight: 700; background: var(--hl); color: var(--hl-lyric, var(--fg)); }
+#player.lyall #lyricView { overflow: hidden; }
+#player.lyall #lyBody { height: 100%; box-sizing: border-box; padding: 3vmin 4vmin; text-align: left; line-height: 1.45;
+  column-width: 20em; column-gap: 2em; column-fill: auto; overflow: hidden; }
+#player.lyall .lyl { break-inside: avoid; opacity: .85; }
+#player.lyall .lyl.cur { opacity: 1; }
+#player.lyall .lyh { break-after: avoid; }
+#player.lyall #lyUp, #player.lyall #lyDown { display: none; }
+.lyTools { position: sticky; top: 8px; z-index: 5; display: flex; gap: 6px; justify-content: flex-end; height: 0; padding-right: 8px; opacity: .85; font-size: 16px; overflow: visible; }
+.lyTools button { height: max-content; }
+.lyTools button.on, #btnLyric.on { background: var(--accent); color: #fff; }

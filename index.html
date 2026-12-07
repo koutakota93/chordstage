@@ -143,6 +143,7 @@
       <span class="gl">ハイライト</span><div class="gr"><button id="grDown">−</button><span id="grLabel">1行</span><button id="grUp">＋</button></div>
     </div>
     <button id="btnLive" title="ライブメモ: 演奏メモ・手書き・省略(手書きと省略は、セットリストから開いた曲で)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 013 3L8 19z"/></svg>ライブメモ</button>
+    <button id="btnLyric" title="歌詞だけを表示(ペダルで歌詞送り / 1ページに全部)">歌詞</button>
     <button id="btnEdit" title="コード譜のデータを編集">コード編集</button>
     <button id="btnInfo" title="曲の情報" aria-label="情報"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/></svg></button>
     <button id="btnRange" title="歌詞の色の区切りの表示/非表示">区切り</button>
@@ -153,6 +154,14 @@
   <button id="btnUnfocus" class="hidden" title="バーを戻す">☰</button>
   <div class="stage">
     <div id="score"></div>
+    <div id="lyricView" class="hidden">
+      <div class="lyTools">
+        <button id="lyStep" title="ペダルで1行ずつ送る">送り</button><button id="lyAll" title="1ページに全部(画面に合わせて文字サイズを自動調整)">全体</button>
+        <button id="lyDown" aria-label="文字を小さく">A−</button><button id="lyUp" aria-label="文字を大きく">A＋</button>
+        <button id="lyClose" aria-label="歌詞モードを閉じる">✕</button>
+      </div>
+      <div id="lyBody"></div>
+    </div>
     <nav id="minimap"></nav>
     <div id="liveBar" class="hidden">
       <button data-tool="memo" title="メモ: 行の「＋ メモ」を押して、演奏メモ(ブレイク・キメなど)を書く" aria-label="メモ"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14v12l-5 5H5z"/><path d="M14 21v-5h5M8 9h8M8 13h4"/></svg><span class="lbl">メモ</span></button>

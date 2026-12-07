@@ -1246,6 +1246,7 @@ $('#iSave').onclick = async () => {
   openSong(song.id);
 };
 
+
 // ---------- ワンタップ取り込み(ブックマークレット) ----------
 // ChordWikiの曲ページでこのブックマークを押すと、ブラウザ自身が「編集」画面のソースを読み取り、このアプリへ渡す。
 // (読み取りはユーザーのブラウザの中で行われるので、コピー&貼り付けの操作が要らない)
@@ -2043,6 +2044,7 @@ let parsed = null;   // パース結果
 let blocks = [];     // 1行ごとの要素 {s: セクション番号, chords: [...], el}
 let lineEls = [];
 let pos = 0;
+let lyricOn = false, lyricAll = false, lyFs = Number(localStorage.getItem('lyFs')) || 44;
 let memoMode = false;
 
 // セットリストから開いたときは、そのセットリスト専用のキー・カポ(set.overrides)を優先する
@@ -2279,6 +2281,7 @@ function renderScore() {
     mini.append(b);
   });
   applySkipClasses();
+  buildLyric();
   refit();
   setupInk();
 }
@@ -2358,6 +2361,7 @@ function setPos(i, { scroll = true } = {}) {
     b.el.classList.toggle('past', bi < pos);
   });
   document.querySelectorAll('#minimap button').forEach((b) => b.classList.toggle('on', Number(b.dataset.s) === blocks[pos].s));
+  if (lyricOn) lyricSync(curLines, scroll);
   queueInk(); // ハイライトが動いたら、手書きの色も、合わせ直す
   document.querySelectorAll('.memo').forEach((m) => {
     const g = Number(m.dataset.g);
@@ -2390,10 +2394,11 @@ function gotoSong(d) {
 $('#prevSong').onclick = () => gotoSong(-1);
 $('#nextSong').onclick = () => gotoSong(1);
 let armNext = false;
+const lyOk = (j) => !lyricOn || blocks[j].lyric; // 歌詞モードでは、歌詞のない行(間奏など)を飛ばす
 const stepOf = () => 1; // 「次へ」「前へ」は、1行ずつ(省略した行は、数えずに飛ばす)
 const next = () => {
   let tgt = pos;
-  for (let k = 0; k < stepOf(); k++) { const j = activeAfter(tgt); if (j < 0) break; tgt = j; } // 省略した行は、数えずに進む
+  for (let k = 0; k < stepOf(); k++) { let j = activeAfter(tgt); while (j >= 0 && !lyOk(j)) j = activeAfter(j); if (j < 0) break; tgt = j; } // 省略した行は、数えずに進む
   if (tgt !== pos) return jumpTo(tgt);
   const t = setNeighbor(1);
   if (!t) return toast('最後です');
@@ -2404,7 +2409,7 @@ const next = () => {
 };
 const prev = () => {
   let t = pos;
-  for (let k = 0; k < stepOf(); k++) { const j = activeBefore(t); if (j < 0) break; t = j; }
+  for (let k = 0; k < stepOf(); k++) { let j = activeBefore(t); while (j >= 0 && !lyOk(j)) j = activeBefore(j); if (j < 0) break; t = j; }
   jumpTo(t);
 };
 $('#btnNext').onclick = next;
@@ -4241,3 +4246,81 @@ loadLibrary().then(() => { document.documentElement.dataset.csReady = '1'; }).th
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
+
+
+// ---------- 歌詞モード ----------
+// コード譜のデータから歌詞の部分だけを取り出して表示する。行送りは、通常のペダル・ボタン(next/prev)と同じ pos を使う
+function buildLyric() {
+  const box = $('#lyBody');
+  box.textContent = '';
+  let sec = -1, wrap;
+  blocks.forEach((b, i) => {
+    b.lyric = (b.ln.segs || []).filter((g) => g.text && !isRhythmOnly(g.text)).map((g) => g.text).join('').replace(/\s+/g, ' ').trim();
+    if (!b.lyric) return;
+    if (b.s !== sec) {
+      sec = b.s;
+      wrap = el('div', 'lysec');
+      const nm = parsed.sections[sec].name;
+      if (nm) wrap.append(el('div', 'lyh', nm));
+      box.append(wrap);
+    }
+    const d = el('div', 'lyl', b.lyric);
+    d.dataset.block = i;
+    d.onclick = () => jumpTo(i);
+    wrap.append(d);
+  });
+  if (!box.childElementCount) box.append(el('div', 'lyl', '(歌詞がありません)'));
+  if (lyricOn) lyricShow();
+}
+function lyricSync(curLines, scroll) {
+  document.querySelectorAll('#lyBody .lyl[data-block]').forEach((d) => {
+    const i = Number(d.dataset.block);
+    d.classList.toggle('cur', curLines.has(i));
+    d.classList.toggle('past', i < pos);
+  });
+  const c = document.querySelector('#lyBody .lyl.cur');
+  if (scroll && c && !lyricAll) $('#lyricView').scrollTo({ top: Math.max(0, c.offsetTop - $('#lyricView').clientHeight * 0.35), behavior: 'smooth' });
+}
+// 1ページに全部入る、いちばん大きな文字サイズを探す(列は、縦に入りきらなければ右へ増える)
+function lyFit() {
+  const v = $('#lyricView'), b = $('#lyBody');
+  let lo = 10, hi = 160;
+  while (hi - lo > 1) {
+    const m = (lo + hi) >> 1;
+    v.style.setProperty('--lyfs', m + 'px');
+    if (b.scrollWidth <= b.clientWidth + 1) lo = m; else hi = m;
+  }
+  v.style.setProperty('--lyfs', lo + 'px');
+}
+function lyricShow() {
+  const p = $('#player'), v = $('#lyricView');
+  p.classList.toggle('lyric', lyricOn);
+  p.classList.toggle('lyall', lyricAll);
+  v.classList.toggle('hidden', !lyricOn);
+  $('#btnLyric').classList.toggle('on', lyricOn);
+  $('#lyStep').classList.toggle('on', !lyricAll);
+  $('#lyAll').classList.toggle('on', lyricAll);
+  if (!lyricOn) return;
+  v.style.setProperty('--lyfs', lyFs + 'px');
+  if (blocks.length && !blocks[pos].lyric) { // 歌詞のない行にいたら、いちばん近い歌詞の行へ
+    let j = pos;
+    while (j < blocks.length && !blocks[j].lyric) j++;
+    if (j >= blocks.length) { j = pos; while (j > 0 && !blocks[j].lyric) j--; }
+    pos = j;
+  }
+  setPos(pos);
+  if (lyricAll) lyFit();
+}
+function setLyric(on, all = lyricAll) {
+  lyricOn = on; lyricAll = all;
+  lyricShow();
+  if (!on) { reflowLines(); setPos(pos); } // 譜面に戻ったとき、大きさと位置を合わせ直す
+}
+$('#btnLyric').onclick = () => setLyric(!lyricOn);
+$('#lyClose').onclick = () => setLyric(false);
+$('#lyStep').onclick = () => setLyric(true, false);
+$('#lyAll').onclick = () => setLyric(true, true);
+const lyZoom = (d) => { lyFs = Math.max(16, Math.min(160, lyFs + d)); localStorage.setItem('lyFs', lyFs); $('#lyricView').style.setProperty('--lyfs', lyFs + 'px'); setPos(pos); };
+$('#lyDown').onclick = () => lyZoom(-4);
+$('#lyUp').onclick = () => lyZoom(4);
+if (window.ResizeObserver) new ResizeObserver(() => { if (lyricOn && lyricAll) lyFit(); }).observe($('#lyricView'));
