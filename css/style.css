@@ -969,3 +969,12 @@ dialog.wide { width: min(900px, 96vw); }
 .lyTools { position: sticky; top: 8px; z-index: 5; display: flex; gap: 6px; justify-content: flex-end; height: 0; padding-right: 8px; opacity: .85; font-size: 16px; overflow: visible; }
 .lyTools button { height: max-content; }
 .lyTools button.on, #btnLyric.on { background: var(--accent); color: #fff; }
+
+/* 2段・3段のページ表示: 画面に入る分を1ページにして、ペダルで1ページずつめくる */
+#player.lypage #lyricView { overflow: hidden; }
+#player.lypage #lyBody { height: 100%; box-sizing: border-box; padding: 64px 4vmin 3vmin; text-align: left; line-height: 1.5; position: relative;
+  column-count: var(--lycols, 2); column-gap: 4vmin; column-fill: auto; overflow: hidden; }
+#player.lypage .lyl { break-inside: avoid; opacity: .95; }
+#player.lypage .lyl.cur { background: none; color: inherit; font-weight: inherit; }
+#player.lypage .lyh { break-after: avoid; }
+#lyPg { align-self: center; padding: 0 8px; background: var(--bg); border-radius: 8px; font-size: .9em; }
