@@ -4282,7 +4282,7 @@ function buildLyric() {
   blocks.forEach((b, i) => {
     b.lyric = (b.ln.segs || []).filter((g) => g.text && !isRhythmOnly(g.text)).map((g) => g.text).join('').replace(/\s+/g, ' ').trim();
     // コード表示のときは、歌詞のない行(間奏など)も、コードだけを小さく出す。ペダルでは、今までどおり飛ばす
-    const inst = !b.lyric && lyChords ? (b.ln.segs || []).map((g) => (g.bar ? '|' : g.chord ? disp(g.chord) : '')).filter(Boolean).join('  ') : '';
+    const inst = !b.lyric && lyChords ? (b.ln.segs || []).map((g) => (g.bar ? '|' : g.time ? g.time : g.chord ? disp(g.chord) : '')).filter(Boolean).join('  ') : '';
     if (!b.lyric && !(inst && /[^|\s]/.test(inst))) return;
     if (b.s !== sec) {
       sec = b.s;
@@ -4292,13 +4292,13 @@ function buildLyric() {
       box.append(wrap);
     }
     const d = el('div', b.lyric ? 'lyl' : 'lyl lyi', b.lyric ? '' : inst);
-    const us = !b.lyric ? [] : (b.ln.segs || []).filter((g) => !g.time && (g.bar || (g.text && !isRhythmOnly(g.text)) || g.chord)); // リズム記号・拍子は出さない。小節線は、コードの段に小さく出す
+    const us = !b.lyric ? [] : (b.ln.segs || []).filter((g) => (g.bar || g.time || (g.text && !isRhythmOnly(g.text)) || g.chord)); // リズム記号は出さない。小節線と拍子(4/4 など)は、コードの段に小さく出す
     us.forEach((g, k) => {
       let t = g.text && !isRhythmOnly(g.text) ? g.text.replace(/\s+/g, ' ') : '';
       if (k === 0) t = t.trimStart();
       if (k === us.length - 1) t = t.trimEnd();
       const u = el('span', 'lyu');
-      u.append(el('span', g.bar ? 'lyc lyb' : 'lyc', g.bar || (g.chord ? disp(g.chord) : '')), el('span', 'lyt', g.bar ? '' : t));
+      u.append(el('span', g.bar ? 'lyc lyb' : g.time ? 'lyc lyts' : 'lyc', g.bar || g.time || (g.chord ? disp(g.chord) : '')), el('span', 'lyt', g.bar || g.time ? '' : t));
       d.append(u);
     });
     d.dataset.block = i;

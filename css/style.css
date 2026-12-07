@@ -1002,3 +1002,6 @@ dialog.wide { width: min(900px, 96vw); }
 #player.lypage.lysecpg .lysec { flex: 0 0 100%; box-sizing: border-box; height: 100%; padding: 3vmin 4vmin; overflow: hidden;
   column-count: var(--lycols, 2); column-gap: 4vmin; column-fill: balance; }
 #player.lypage.lysecpg .lysec:first-child .lyh { margin-top: 0; }
+.lyc.lyts { color: var(--time, #fb923c); font-weight: 700; padding-right: .3em; }
+.lyl.cur .lyc.lyts { color: var(--hl-time, inherit); }
+#player.lypage .lyc.lyts:not(:empty) { color: var(--time, #fb923c); background: none; padding: 0 .3em 0 0; margin: 0; }
