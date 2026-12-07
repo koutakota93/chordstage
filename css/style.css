@@ -988,3 +988,6 @@ dialog.wide { width: min(900px, 96vw); }
 #lyricView.lynoc #lcDown, #lyricView.lynoc #lcUp { display: none; }
 .lyl.lyi { font-size: calc(var(--lycpx, 1em * var(--lycs, .45)) * 1.15); font-weight: 600; color: var(--chord, var(--accent)); white-space: pre-wrap; }
 .lyl.lyi.cur { color: var(--hl-chord, inherit); }
+.lyt:empty::before { content: '\200b'; } /* 歌詞のない所でも、歌詞の段の高さを確保して、コードを上の段に保つ */
+.lyc.lyb { color: var(--dim); font-weight: 400; padding-right: .15em; }
+.lyl.cur .lyc.lyb { color: var(--hl-bar, inherit); }

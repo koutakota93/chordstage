@@ -4269,13 +4269,13 @@ function buildLyric() {
       box.append(wrap);
     }
     const d = el('div', b.lyric ? 'lyl' : 'lyl lyi', b.lyric ? '' : inst);
-    const us = !b.lyric ? [] : (b.ln.segs || []).filter((g) => !g.bar && !g.time && ((g.text && !isRhythmOnly(g.text)) || g.chord));
+    const us = !b.lyric ? [] : (b.ln.segs || []).filter((g) => !g.time && (g.bar || (g.text && !isRhythmOnly(g.text)) || g.chord)); // リズム記号・拍子は出さない。小節線は、コードの段に小さく出す
     us.forEach((g, k) => {
       let t = g.text && !isRhythmOnly(g.text) ? g.text.replace(/\s+/g, ' ') : '';
       if (k === 0) t = t.trimStart();
       if (k === us.length - 1) t = t.trimEnd();
       const u = el('span', 'lyu');
-      u.append(el('span', 'lyc', g.chord ? disp(g.chord) : ''), el('span', 'lyt', t));
+      u.append(el('span', g.bar ? 'lyc lyb' : 'lyc', g.bar || (g.chord ? disp(g.chord) : '')), el('span', 'lyt', g.bar ? '' : t));
       d.append(u);
     });
     d.dataset.block = i;
