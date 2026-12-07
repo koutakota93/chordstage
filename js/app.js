@@ -2338,7 +2338,21 @@ const activeAfter = (i) => { const sk = skipSets(); for (let j = i + 1; j < bloc
 const activeBefore = (i) => { const sk = skipSets(); for (let j = i - 1; j >= 0; j--) if (!sk.lines.has(j)) return j; return -1; };
 const firstActive = () => { const sk = skipSets(); for (let j = 0; j < blocks.length; j++) if (!sk.lines.has(j)) return j; return 0; };
 // ハイライトする範囲: 現在行から「まとめ行数」分(セクションをまたぐ。省略した行は、数えない)。次へ進むと1行ずつずれる
+// 歌詞モードのハイライトの区切り: 標準は「セクションごと」(今の行からセクションの終わりまで)。曲ごとに cur.lyUnit で、N行ごとにもできる
+const lyUnitN = () => (lyricOn && !lyCols ? cur.lyUnit || 0 : -1); // 0=セクション / N=N行 / -1=歌詞モードでない
 function windowLines(i) {
+  if (lyUnitN() === 0) {
+    const sk = skipSets(), set = new Set([i]);
+    let last = i;
+    for (let j = i + 1; j < blocks.length && blocks[j].s === blocks[i].s; j++) if (!sk.lines.has(j)) { set.add(j); last = j; }
+    return { set, last };
+  }
+  if (lyUnitN() > 0) {
+    const sk = skipSets(), set = new Set([i]);
+    let last = i, c = 1;
+    for (let j = i + 1; j < blocks.length && c < lyUnitN(); j++) if (!sk.lines.has(j) && blocks[j].lyric) { set.add(j); last = j; c++; }
+    return { set, last };
+  }
   const n = Math.max(1, cur.groupLines || DEFAULT_GROUP);
   const sk = skipSets();
   const set = new Set([i]);
@@ -2394,11 +2408,15 @@ function gotoSong(d) {
 $('#prevSong').onclick = () => gotoSong(-1);
 $('#nextSong').onclick = () => gotoSong(1);
 let armNext = false;
+const lySecFirst = (j) => { let f = j; for (let k = j - 1; k >= 0 && blocks[k].s === blocks[j].s; k--) if (lyOk(k) && !skipSets().lines.has(k)) f = k; return f; };
 const lyOk = (j) => !lyricOn || blocks[j].lyric; // 歌詞モードでは、歌詞のない行(間奏など)を飛ばす
-const stepOf = () => (lyricOn ? Math.max(1, cur.groupLines || DEFAULT_GROUP) : 1); // 「次へ」「前へ」は、1行ずつ(歌詞モードは、ハイライトの行数ぶん一斉に)。省略した行は、数えずに飛ばす
+const stepOf = () => (lyricOn ? Math.max(1, cur.lyUnit || 1) : 1); // 「次へ」「前へ」は、1行ずつ(歌詞モードは、ハイライトの行数ぶん一斉に)。省略した行は、数えずに飛ばす
 const next = () => {
   let tgt = pos;
   if (lyCols) { const t = lyPageTarget(1); if (t >= 0) tgt = t; } // 2段・3段: 次のページの先頭へ
+  else if (lyUnitN() === 0) { // セクションごと: 次のセクションの、最初の歌詞の行へ
+    for (let j = pos + 1; j < blocks.length; j++) if (blocks[j].s !== blocks[pos].s && lyOk(j) && !skipSets().lines.has(j)) { tgt = j; break; }
+  }
   else for (let k = 0; k < stepOf(); k++) { let j = activeAfter(tgt); while (j >= 0 && !lyOk(j)) j = activeAfter(j); if (j < 0) break; tgt = j; } // 省略した行は、数えずに進む
   if (tgt !== pos) return jumpTo(tgt);
   const t = setNeighbor(1);
@@ -2411,6 +2429,11 @@ const next = () => {
 const prev = () => {
   let t = pos;
   if (lyCols) { const q = lyPageTarget(-1); if (q >= 0) t = q; }
+  else if (lyUnitN() === 0) { // セクションごと: 今のセクションの頭(すでに頭なら、前のセクションの頭)へ
+    const first = lySecFirst(pos);
+    if (pos > first) t = first;
+    else for (let k = pos - 1; k >= 0; k--) if (lyOk(k) && !skipSets().lines.has(k)) { t = lySecFirst(k); break; }
+  }
   else for (let k = 0; k < stepOf(); k++) { let j = activeBefore(t); while (j >= 0 && !lyOk(j)) j = activeBefore(j); if (j < 0) break; t = j; }
   jumpTo(t);
 };
@@ -4344,6 +4367,7 @@ function lyricShow() {
   v.classList.toggle('hidden', !lyricOn);
   v.classList.toggle('lynoc', !lyChords);
   $('#lyChord').classList.toggle('on', lyChords);
+  $('#lyUnit').textContent = '区切り: ' + (cur && cur.lyUnit ? cur.lyUnit + '行' : 'セクション');
   $('#btnLyric').classList.toggle('on', lyricOn);
   $('#lyStep').classList.toggle('on', !lyricAll && !lyCols);
   $('#lyAll').classList.toggle('on', lyricAll);
@@ -4378,6 +4402,8 @@ const lyZoom = (d) => {
     return lyFit();
   }
   lyFs = Math.max(16, Math.min(160, lyFs + d)); localStorage.setItem('lyFs', lyFs); $('#lyricView').style.setProperty('--lyfs', lyFs + 'px'); setPos(pos); };
+const LY_UNITS = [0, 1, 2, 3, 4, 6, 8]; // 0=セクション。区切りが曖昧な譜面は、行数で指定する
+$('#lyUnit').onclick = () => { cur.lyUnit = LY_UNITS[(LY_UNITS.indexOf(cur.lyUnit || 0) + 1) % LY_UNITS.length] || 0; persist(); lyricShow(); };
 $('#lyChord').onclick = () => { lyChords = !lyChords; localStorage.setItem('lyChords', lyChords ? '1' : '0'); buildLyric(); }; // 間奏の行の有無が変わるので、作り直す
 const lcZoom = (d) => { lyCs = Math.max(0.25, Math.min(1, Math.round((lyCs + d) * 100) / 100)); localStorage.setItem('lyCs', lyCs); lyricShow(); };
 $('#lcDown').onclick = () => lcZoom(-0.05);
