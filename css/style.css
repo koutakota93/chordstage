@@ -991,3 +991,14 @@ dialog.wide { width: min(900px, 96vw); }
 .lyt:empty::before { content: '\200b'; } /* 歌詞のない所でも、歌詞の段の高さを確保して、コードを上の段に保つ */
 .lyc.lyb { color: var(--dim); font-weight: 400; padding-right: .15em; }
 .lyl.cur .lyc.lyb { color: var(--hl-bar, inherit); }
+
+#player.lypage #lySec, #player.lypage #lyUnit, #lyPgMode { display: none; }
+#player.lypage #lyPgMode { display: inline-block; }
+/* ページ表示(ハイライトなし): コードを太く・はっきり、薄い下地つきで、背景に紛れないように */
+#player.lypage .lyc:not(.lyb), #player.lypage .lyl.lyi { font-weight: 800; color: var(--chord); opacity: 1; }
+#player.lypage .lyc:not(.lyb):not(:empty) { background: color-mix(in srgb, var(--chord) 20%, transparent); border-radius: .3em; padding: 0 .3em; margin-right: .2em; }
+/* セクションごとのページ: 1セクション = 1ページ(横に並べて、1ページずつ表示) */
+#player.lypage.lysecpg #lyBody { display: flex; column-count: auto; padding: 0; overflow: hidden; }
+#player.lypage.lysecpg .lysec { flex: 0 0 100%; box-sizing: border-box; height: 100%; padding: 3vmin 4vmin; overflow: hidden;
+  column-count: var(--lycols, 2); column-gap: 4vmin; column-fill: balance; }
+#player.lypage.lysecpg .lysec:first-child .lyh { margin-top: 0; }
