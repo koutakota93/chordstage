@@ -2044,7 +2044,7 @@ let parsed = null;   // パース結果
 let blocks = [];     // 1行ごとの要素 {s: セクション番号, chords: [...], el}
 let lineEls = [];
 let pos = 0;
-let lyricOn = false, lyricAll = false, lyCols = 0, lyFs = Number(localStorage.getItem('lyFs')) || 44;
+let lyricOn = false, lyricAll = false, lyCols = 0, lyChords = localStorage.getItem('lyChords') === '1', lyFs = Number(localStorage.getItem('lyFs')) || 44;
 let memoMode = false;
 
 // セットリストから開いたときは、そのセットリスト専用のキー・カポ(set.overrides)を優先する
@@ -4266,7 +4266,16 @@ function buildLyric() {
       if (nm) wrap.append(el('div', 'lyh', nm));
       box.append(wrap);
     }
-    const d = el('div', 'lyl', b.lyric);
+    const d = el('div', 'lyl');
+    const us = (b.ln.segs || []).filter((g) => !g.bar && !g.time && ((g.text && !isRhythmOnly(g.text)) || g.chord));
+    us.forEach((g, k) => {
+      let t = g.text && !isRhythmOnly(g.text) ? g.text.replace(/\s+/g, ' ') : '';
+      if (k === 0) t = t.trimStart();
+      if (k === us.length - 1) t = t.trimEnd();
+      const u = el('span', 'lyu');
+      u.append(el('span', 'lyc', g.chord ? disp(g.chord) : ''), el('span', 'lyt', t));
+      d.append(u);
+    });
     d.dataset.block = i;
     d.onclick = () => jumpTo(i);
     wrap.append(d);
@@ -4286,7 +4295,7 @@ function lyricSync(curLines, scroll) {
     if (el0) { b.scrollLeft = lyPageOf(el0) * lyStride(); $('#lyPg').textContent = lyPageOf(el0) + 1 + '/' + (lyPageOf([...b.querySelectorAll('.lyl[data-block]')].pop()) + 1); }
     return;
   }
-  if (scroll && c && !lyricAll) $('#lyricView').scrollTo({ top: Math.max(0, c.offsetTop - $('#lyricView').clientHeight * 0.35), behavior: 'smooth' });
+  if (scroll && c && !lyricAll) $('#lyBody').scrollTo({ top: Math.max(0, c.offsetTop - $('#lyBody').clientHeight * 0.35), behavior: 'smooth' });
 }
 // 2段・3段のページ: 列は右へ並ぶので、各行の横位置から、何ページ目かを求める
 function lyStride() {
@@ -4324,6 +4333,8 @@ function lyricShow() {
   $('#ly3').classList.toggle('on', lyCols === 3);
   $('#lyPg').classList.toggle('hidden', !lyCols);
   v.classList.toggle('hidden', !lyricOn);
+  v.classList.toggle('lynoc', !lyChords);
+  $('#lyChord').classList.toggle('on', lyChords);
   $('#btnLyric').classList.toggle('on', lyricOn);
   $('#lyStep').classList.toggle('on', !lyricAll && !lyCols);
   $('#lyAll').classList.toggle('on', lyricAll);
@@ -4350,6 +4361,7 @@ $('#lyAll').onclick = () => setLyric(true, true, 0);
 $('#ly2').onclick = () => setLyric(true, false, 2);
 $('#ly3').onclick = () => setLyric(true, false, 3);
 const lyZoom = (d) => { lyFs = Math.max(16, Math.min(160, lyFs + d)); localStorage.setItem('lyFs', lyFs); $('#lyricView').style.setProperty('--lyfs', lyFs + 'px'); setPos(pos); };
+$('#lyChord').onclick = () => { lyChords = !lyChords; localStorage.setItem('lyChords', lyChords ? '1' : '0'); lyricShow(); };
 $('#lyDown').onclick = () => lyZoom(-4);
 $('#lyUp').onclick = () => lyZoom(4);
 if (window.ResizeObserver) new ResizeObserver(() => { if (lyricOn && lyricAll) lyFit(); else if (lyricOn && lyCols) setPos(pos); }).observe($('#lyricView'));

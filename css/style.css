@@ -951,9 +951,9 @@ dialog.wide { width: min(900px, 96vw); }
 
 /* 歌詞モード: 歌詞の行だけを大きく表示(送り) / 1ページに全部(全体) */
 #player.lyric #score, #player.lyric #minimap, #player.lyric #liveBar, #player.lyric #inkCv { display: none; }
-#lyricView { position: absolute; inset: 0; overflow-y: auto; background: var(--bg); color: var(--fg); font-size: var(--lyfs, 44px); }
+#lyricView { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--bg); color: var(--fg); font-size: var(--lyfs, 44px); }
 #lyricView.hidden { display: none; }
-#lyBody { padding: 8vh 6vw 50vh; text-align: center; line-height: 1.6; }
+#lyBody { flex: 1; min-height: 0; overflow-y: auto; position: relative; padding: 4vh 6vw 50vh; text-align: center; line-height: 1.6; }
 .lyh { font-size: .45em; color: var(--dim); letter-spacing: .08em; margin: 1.2em 0 .2em; }
 .lysec:first-child .lyh { margin-top: 0; }
 .lyl { padding: .1em .5em; border-radius: .4em; opacity: .55; cursor: pointer; transition: opacity .15s, background .15s; }
@@ -966,15 +966,22 @@ dialog.wide { width: min(900px, 96vw); }
 #player.lyall .lyl.cur { opacity: 1; }
 #player.lyall .lyh { break-after: avoid; }
 #player.lyall #lyUp, #player.lyall #lyDown { display: none; }
-.lyTools { position: sticky; top: 8px; z-index: 5; display: flex; gap: 6px; justify-content: flex-end; height: 0; padding-right: 8px; opacity: .85; font-size: 16px; overflow: visible; }
-.lyTools button { height: max-content; }
+.lyTools { flex: none; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; padding: 6px 8px; border-bottom: 1px solid var(--line); font-size: 16px; } /* 歌詞と重ならないよう、歌詞の上に専用の1行 */
 .lyTools button.on, #btnLyric.on { background: var(--accent); color: #fff; }
 
 /* 2段・3段のページ表示: 画面に入る分を1ページにして、ペダルで1ページずつめくる */
 #player.lypage #lyricView { overflow: hidden; }
-#player.lypage #lyBody { height: 100%; box-sizing: border-box; padding: 64px 4vmin 3vmin; text-align: left; line-height: 1.5; position: relative;
+#player.lypage #lyBody { height: 100%; box-sizing: border-box; padding: 3vmin 4vmin; text-align: left; line-height: 1.5; position: relative;
   column-count: var(--lycols, 2); column-gap: 4vmin; column-fill: auto; overflow: hidden; }
 #player.lypage .lyl { break-inside: avoid; opacity: .95; }
 #player.lypage .lyl.cur { background: none; color: inherit; font-weight: inherit; }
 #player.lypage .lyh { break-after: avoid; }
-#lyPg { align-self: center; padding: 0 8px; background: var(--bg); border-radius: 8px; font-size: .9em; }
+#lyPg { align-self: center; padding: 0 8px; font-size: .9em; }
+
+/* 歌詞の上の小さなコード(オン/オフは「コード」ボタン) */
+.lyu { display: inline-flex; flex-direction: column; align-items: flex-start; vertical-align: bottom; }
+.lyc { font-size: .45em; line-height: 1.3; min-height: 1.3em; padding-right: .3em; font-weight: 600; color: var(--chord, var(--accent)); white-space: pre; }
+.lyt { white-space: pre-wrap; }
+#lyricView.lynoc .lyu { display: inline; }
+#lyricView.lynoc .lyc { display: none; }
+.lyl.cur .lyc { color: inherit; }
