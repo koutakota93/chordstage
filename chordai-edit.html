@@ -6311,7 +6311,7 @@ function setPlayRate(rate) {
 // タブレット表示 (Android アプリ・?tablet=1): キーボードなしで、聞きながらコード譜を直す。
 //   右の列に大きな操作ボタン (コード・リズム・歌詞・小節)、コードの長押し (または「範囲」) で範囲を選ぶ。五線譜は出さない
 // ---------------------------------------------------------------------------
-const TABLET = /[?&]tablet=1/.test(location.search) || /ChordAIApp/.test(navigator.userAgent);
+const TABLET = /[?&]tablet=1/.test(location.search) || /ChordAIApp/.test(navigator.userAgent) || matchMedia('(pointer: coarse)').matches;
 // 別の Mac (ブラウザ・mac/ のアプリ) から Tailscale でつないでいるとき: 本体を止める「⏻ 終了」などを出さない
 if (/ChordAIMac/.test(navigator.userAgent) || !['localhost', '127.0.0.1', '[::1]', ''].includes(location.hostname)) document.body.classList.add('remote-mac');
 const TOUCH_TABS = [
