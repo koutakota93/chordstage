@@ -13,6 +13,15 @@
 (function () {
     const realFetch = window.fetch.bind(window);
     const SKEY = 'chordai-edit.settings';
+    // ChordAI本体の設定(操作パネルの配置・テーマ)。build_edit.py が backend/settings.json から埋め込む。本体で変わったら次の再生成で反映される
+    const BAKED = {"tablet_panel": {"w": 240, "h": 34, "fs": 0.85, "cols": 2, "notes": false, "collapsed": false, "off": ["prev", "next", "up", "down"], "layout": {"chord": {"mv-l8": [4, 0], "mv-r8": [4, 1], "mv-l16": [3, 0], "mv-r16": [3, 1], "add": [5, 0], "rename": [2, 0], "delete": [5, 1]}, "lyric": {"ly-l": [5, 0], "ly-r": [5, 1], "send-l": [1, 0], "send-r": [1, 1], "send-ok": [0, 0], "send-cancel": [0, 1], "ly-edit": [3, 0], "ly-spread": [3, 1], "ly-rl": [2, 0], "ly-rr": [2, 1]}, "bar": {"direction": 0, "bar-up": 1, "bar-down": 3, "range": 2, "copy": 4, "paste": 5, "range-menu": 6, "range-del": 7}}, "dock": "side", "maxvh": 36, "cw": 96}, "theme": "glassforest"};
+    try {
+        const sig = JSON.stringify(BAKED);
+        if (localStorage.getItem(SKEY + '.base') !== sig) {
+            localStorage.setItem(SKEY, sig); localStorage.setItem(SKEY + '.base', sig);
+            localStorage.removeItem('chordai.tpSettings'); if (BAKED.theme) localStorage.setItem('chordai.theme', BAKED.theme);
+        }
+    } catch (e) { /* 覚えられなくても動く */ }
     const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json' } });
     window.fetch = async (url, opt = {}) => {
         const s = String(url), i = s.indexOf('/api/');
