@@ -1,3 +1,4 @@
+import { openChordAI } from './chordai.js';
 import { parseSong, transposeChord, lineLyric, lineTimeline, isRhythmOnly, isChord, isBar, cleanTitle } from './parser.js';
 import * as db from './db.js';
 import { rinneToText } from './sites.js';
@@ -2995,6 +2996,18 @@ $('#fSave').onclick = async () => {
   if (cur.songMemo) toast('曲メモ: ' + cur.songMemo.split('\n')[0]);
 };
 $('#fEditText').onclick = () => { $('#infoDlg').close(); openImport(cur); };
+$('#fChordAI').onclick = () => {
+  $('#infoDlg').close();
+  const song = cur;
+  openChordAI(song, {
+    onSave: async (text) => { // ChordPro(ChordAI形式)で上書き。元のテキストは、最初の1回だけ prevRaw に残す
+      if (!song.prevRaw && !/\[\|\|?\]/.test(song.raw)) song.prevRaw = song.raw;
+      song.raw = text; song.updatedAt = Date.now();
+      await db.putSong(song);
+    },
+    onClose: async () => { await loadLibrary(); openSong(song.id); },
+  });
+};
 $('#fDelete').onclick = async () => {
   if (!confirm('「' + cur.title + '」を削除した曲に移します(あとで戻せます)。よろしいですか?')) return;
   $('#infoDlg').close();

@@ -1005,3 +1005,8 @@ dialog.wide { width: min(900px, 96vw); }
 .lyc.lyts { color: var(--time, #fb923c); font-weight: 700; padding-right: .3em; }
 .lyl.cur .lyc.lyts { color: var(--hl-time, inherit); }
 #player.lypage .lyc.lyts:not(:empty) { color: var(--time, #fb923c); background: none; padding: 0 .3em 0 0; margin: 0; }
+
+/* ChordAIモード(全画面) */
+dialog.chordai-dlg { width: 100vw; height: 100dvh; max-width: none; max-height: none; padding: 0; border: 0; border-radius: 0; background: #000; }
+dialog.chordai-dlg iframe { width: 100%; height: 100%; border: 0; display: block; }
+dialog.chordai-dlg .chordai-close { position: fixed; bottom: 10px; left: 10px; z-index: 5; opacity: .9; padding: 10px 16px; }
