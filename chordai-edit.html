@@ -1583,6 +1583,7 @@ html[data-theme="hclight"] {color-scheme:light}
                 <span class="row-label">ChordPro</span>
                 <button class="tool-btn cp-view active" data-view="rendered" title="コード譜の表示に戻ります。テキストで直していた位置のコードを選びます">表示</button>
                 <button class="tool-btn cp-view" data-view="text" title="ChordPro のテキストで直接直します。選んでいたコードの位置から始めます (小節を足す・消すときもここで書き換えます)">テキスト</button>
+                <button class="tool-btn" id="btn-mode-half" title="半拍 (8分音符の裏) の切り替わりの自動補正を入れた結果と、入れていない結果を、タップで切り替えて見比べます。最初に結果を見て、よい方を選んで作業を始めてください">反拍補正: <b id="mode-half-label">あり</b></button>
                 <button class="tool-btn" id="btn-mode-rhythm" title="ドラムの音から自動で入れたリズムの指示 ({ci:…}) を出した結果と、出さない結果を、タップで切り替えて見比べます">リズム指示: <b id="mode-rhythm-label">あり</b></button>
                 <button class="tool-btn" id="btn-mode-lock" title="いまの「リズム指示」の選び方で確定します。確定すると、見比べのボタンは消え、あとから押して元に戻ることがなくなります。コードの位置などを直し始めたときも、そのときの選び方で自動で確定します">✔ この判定で確定</button>
                 <span class="hint" id="mode-locked-note" hidden></span>
@@ -3612,7 +3613,7 @@ function editSelectedLyric() {
         const value = input.value;
         if (commit && value !== original) {
             // 歌詞を消したときは、そのコードの長さを - で埋める (伴奏だけの所と同じ書き方)。長さを併記してあれば埋めない
-            const text = value || (rhythmOnly ? current : hasLength ? '' : chordLengthDashes(s.bars[sel.bar], sel.idx));
+            const text = value ? (rhythmOnly ? keepRhythm(current) + value : value) : (rhythmOnly ? current : hasLength ? '' : chordLengthDashes(s.bars[sel.bar], sel.idx));
             commitChordProLine(lines, li, line.slice(0, start) + text + line.slice(end),
                 `${sel.bar + 1}小節目の歌詞を「${value.trim() || '(なし)'}」にしました`);
         } else {
@@ -3848,7 +3849,7 @@ async function shiftSelectedChordLyric(dir) {
             }
         }
     }
-    // 移した先がリズムだけ (伴奏だけの所の -- --) なら、リズムの代わりに歌詞を書く
+    // 移した先がリズムだけ (伴奏だけの所の -- --) なら、リズムは [-- --] の併記にして残し、その後ろに歌詞を書く
     const isRhythm = (t) => t.trim() !== '' && RHY_ONLY.test(t);
     // text の [from, to) (移す先のコードの歌詞) の頭 (atEnd=false) / 終わり (true) に unit を足す
     // 漢字どうしがつながるとき、片方だけにふりがながあると「無重力地帯(ちたい)」のように前の漢字までその語に見えるので、
@@ -3870,7 +3871,7 @@ async function shiftSelectedChordLyric(dir) {
         const w = /^\s*[A-Za-z0-9']/.test(unit) || /[A-Za-z0-9',.!?]\s*$/.test(unit);
         if (w) unit = unit.trim();
         const sp = w && (atEnd ? /[A-Za-z0-9',.!?]$/.test(cur) && /^[A-Za-z0-9']/.test(unit) : /[A-Za-z0-9',.!?]$/.test(unit) && /^[A-Za-z0-9']/.test(cur)) ? ' ' : '';
-        const body = isRhythm(cur) ? unit : atEnd ? cur + sp + unit : unit + sp + cur;
+        const body = isRhythm(cur) ? keepRhythm(cur) + unit : atEnd ? cur + sp + unit : unit + sp + cur;
         return text.slice(0, from) + body + text.slice(to);
     };
     // このコードの歌詞 [fb, e) から [q0, q1) を取り除く。歌詞がなくなったら、コードの長さを - で埋める (長さを併記してあれば埋めない)
@@ -3935,6 +3936,8 @@ async function shiftSelectedChordLyric(dir) {
 //   - 選んだ小節 (⇧クリック。なければ選んだコード) の歌詞を、そのまま 1 コードずつ前後へずらす (⌃⌥← ⌃⌥→)
 //   - 歌詞を「/」区切りで直して、区切りごとに次のコードへ振り分ける (⌥Enter)
 // ---------------------------------------------------------------------------
+// 歌詞を送った先がリズムだけのとき、リズムを消さずに [-- --] の併記として残す (空なら何も足さない)
+const keepRhythm = (cur) => (cur.trim() ? `[${cur.trim()}]` : '');
 const joinLyric = (a, b) => (a && b && /[A-Za-z0-9',.!?]$/.test(a) && /^[A-Za-z0-9']/.test(b) ? `${a} ${b}` : a + b);
 
 // 表示しているコードごとの歌詞の範囲 (コード譜の文の [fb, end))。text は前後の空白を除いた歌詞 (リズムだけなら空)
@@ -3973,7 +3976,9 @@ function applyLyricEdits(lines, edits, message) {
     const list = edits.filter(e => e.text !== e.slot.text).sort((a, b) => a.slot.li - b.slot.li || b.slot.fb - a.slot.fb);
     if (!list.length) { showHint('歌詞は変わりませんでした'); return false; }
     for (const { slot, text } of list) {
-        const body = text || (slot.hasLength ? '' : chordLengthDashes(s.bars[slot.bar], slot.idx));
+        // リズムだけ (-- --) のコードに歌詞を入れるときは、リズムを [-- --] の併記にして残す
+        const cur = lines[slot.li].slice(slot.fb, slot.end);
+        const body = text ? (RHY_ONLY.test(cur) ? keepRhythm(cur) + text : text) : (slot.hasLength ? '' : chordLengthDashes(s.bars[slot.bar], slot.idx));
         lines[slot.li] = lines[slot.li].slice(0, slot.fb) + body + lines[slot.li].slice(slot.end);
         touched.add(slot.li);
     }
@@ -4215,7 +4220,7 @@ function finishLyricSend() {
         const fb = dstFb - dstShift;
         const e = line.indexOf('[', fb);
         const cur = line.slice(fb, e < 0 ? line.length : e);
-        lines[D.li] = line.slice(0, fb) + (isRhythmText(cur) ? moved : moved + cur) + line.slice(e < 0 ? line.length : e);
+        lines[D.li] = line.slice(0, fb) + (isRhythmText(cur) ? keepRhythm(cur) + moved : moved + cur) + line.slice(e < 0 ? line.length : e);
     } else {
         // 戻し先のコードの歌詞の最後に足す (リズムだけなら、リズムの代わりに歌詞を書く)。戻し先より前は変わっていない
         // (範囲をまとめて移すときは、戻し先のコードの歌詞の終わり = 次の [ の前)
@@ -4223,7 +4228,7 @@ function finishLyricSend() {
         if (rangeSel) { const e = line.indexOf('[', dstFb); stop = e < 0 ? line.length : e; }
         const cur = line.slice(dstFb, stop);
         const sep = /[A-Za-z0-9',.!?]$/.test(cur) && /^[A-Za-z0-9']/.test(moved) ? ' ' : '';
-        lines[D.li] = line.slice(0, dstFb) + (isRhythmText(cur) ? moved : cur + sep + moved) + line.slice(stop);
+        lines[D.li] = line.slice(0, dstFb) + (isRhythmText(cur) ? keepRhythm(cur) + moved : cur + sep + moved) + line.slice(stop);
     }
     for (let li = Math.min(start.li, D.li); li <= Math.max(end.li, D.li); li++) lines[li] = dropUnneededRuby(lines[li], wholeRubies(orig[li]));
     state.lyricSend = null;
@@ -6912,7 +6917,7 @@ function placeSectionMarkers() {
 // ---- セクション名を選ぶ (タブレット): 番号 0〜5 + 記号 A〜D + 付け足し (' や 1・2) で「1-A'」「1-C1」、または Intro などから選ぶ
 const SNP_SPECIALS = ['Intro', 'Interlude', 'Bridge', 'Ending', 'Outro'];
 const SNP_SUFFIX = ["'", "''", '1', '2', '3', '4'];
-function openSecNamePicker(input, onDone = null) {
+function openSecNamePicker(input, onDone = null, onCancel = null) {
     let back = $('secname-modal');
     if (!back) {
         back = document.createElement('div');
@@ -6965,12 +6970,12 @@ function openSecNamePicker(input, onDone = null) {
     };
     custom.oninput = () => { st.custom = custom.value; draw(); };
     back.onclick = (e) => {
-        if (e.target === back) { close(); return; }
+        if (e.target === back) { close(); onCancel?.(); return; }
         const b = e.target.closest('button[data-k]');
         if (!b) return;
         const k = b.dataset.k, v = b.dataset.v;
         if (k === 'ok') { commit(name()); return; }
-        if (k === 'cancel') { close(); return; }
+        if (k === 'cancel') { close(); onCancel?.(); return; }
         if (k === 'clear') { commit(''); return; }
         st.custom = ''; custom.value = '';
         st[k] = st[k] === v ? '' : v;  // もう一度押すと外す
@@ -8914,7 +8919,14 @@ async function addSectionAtBar(bi) {
     if (!d) return;
     if (d.sections.some(x => Math.abs(x.start - bar.start) < 0.08)) { showHint(`${bi + 1}小節目の頭には、すでに区切りがあります`); return; }
     const prev = [...d.sections].reverse().find(x => x.start < bar.start);
-    const name = window.prompt(`${bi + 1}小節目の頭から始まる新しいセクションの名前`, suggestSectionName(prev?.name));
+    // タッチ操作の端末 (スマホ・タブレット) は、手入力ではなく、名前をタップで選ぶ画面にする
+    const touch = TABLET || window.matchMedia?.('(pointer: coarse)').matches;
+    const name = touch
+        ? await new Promise(done => {
+            const box = Object.assign(document.createElement('input'), { value: suggestSectionName(prev?.name) });
+            openSecNamePicker(box, done, () => done(null));
+        })
+        : window.prompt(`${bi + 1}小節目の頭から始まる新しいセクションの名前`, suggestSectionName(prev?.name));
     if (name === null) return;
     const nm = name.trim() || suggestSectionName(prev?.name);
     await applySectionEdit(dd => { dd.sections.push({ name: nm, start: bar.start, meter: '', tempo: '' }); },);
@@ -10350,30 +10362,49 @@ let chordRhythmTimer = null;
 // 元に戻す (⌘Z) と、もう一度タップで戻せる。コード譜のテキストで直した内容は、そのまま残る
 function modesPending() {
     const s = state.song;
-    return !!s && !s.modes_locked && !!s.bars?.some(b => b.rhythm_style);
+    return !!s && !s.modes_locked && !!s.bars?.some(b => b.chords_alt || b.rhythm_style);
 }
 function updateModeButtons() {
     const s = state.song;
-    const rhy = $('mode-rhythm-label');
-    if (!s || !rhy) return;
+    const half = $('mode-half-label'), rhy = $('mode-rhythm-label');
+    if (!s || !half || !rhy) return;
     const pend = modesPending();
+    const hasHalf = pend && s.bars.some(b => b.chords_alt);
     const hasRhythm = pend && s.bars.some(b => b.rhythm_style);
+    $('btn-mode-half').hidden = !hasHalf;
     $('btn-mode-rhythm').hidden = !hasRhythm;
     $('btn-mode-lock').hidden = !pend;
+    half.textContent = s.half_beat_off ? 'なし' : 'あり';
     rhy.textContent = s.rhythm_hidden ? 'なし' : 'あり';
     const note = $('mode-locked-note');
     note.hidden = !s.modes_locked;
-    note.textContent = s.modes_locked ? `確定: リズム指示${s.rhythm_hidden ? 'なし' : 'あり'}` : '';
+    note.textContent = s.modes_locked ? `確定: 反拍補正${s.half_beat_off ? 'なし' : 'あり'}・リズム指示${s.rhythm_hidden ? 'なし' : 'あり'}` : '';
 }
 // 見比べの結果を確定する: 使わない方のコードを捨てて、見比べのボタンを消す (あとから切り替わって、直した内容が戻るのを防ぐ)。
 // コードやリズムを直し始めたとき (recordHistory) も、そのときの選び方で自動で確定する
 function lockModes(auto = false) {
     const s = state.song;
     if (!modesPending()) return;
+    s.bars.forEach(b => { delete b.chords_alt; });
     s.modes_locked = true;
     updateModeButtons();
     scheduleSave();
-    showHint(`${auto ? '直し始めたので、' : ''}リズム指示${s.rhythm_hidden ? 'なし' : 'あり'} で確定しました`);
+    showHint(`${auto ? '直し始めたので、' : ''}反拍補正${s.half_beat_off ? 'なし' : 'あり'}・リズム指示${s.rhythm_hidden ? 'なし' : 'あり'} で確定しました`);
+}
+function toggleHalfBeatMode() {
+    const s = state.song;
+    if (!modesPending() || !s.bars.some(b => b.chords_alt)) { showHint('この曲には、見比べられる反拍補正の結果がありません (解析し直すと使えます。確定ずみの曲は切り替えられません)'); return; }
+    state.modeToggling = true; recordHistory(); state.modeToggling = false;
+    s.bars.forEach(b => {
+        if (!b.chords_alt) return;
+        const cur = { chords: b.chords };
+        b.chords = b.chords_alt.chords;
+        b.chords_alt = cur;
+    });
+    s.half_beat_off = !s.half_beat_off;
+    chordRhythmChanged();
+    updateModeButtons();
+    showHint(s.half_beat_off ? '反拍補正: なし (補正を入れる前の結果)' : '反拍補正: あり');
 }
 function toggleRhythmMode() {
     const s = state.song;
@@ -13508,10 +13539,11 @@ document.addEventListener('DOMContentLoaded', () => {
     $('accidental-select').addEventListener('change', updateTranspose);
     $('btn-chordpro').addEventListener('click', exportChordPro);
     document.querySelectorAll('.cp-view').forEach(b => b.addEventListener('click', () => switchChordProView(b.dataset.view)));
+        $('btn-mode-half').addEventListener('click', toggleHalfBeatMode);
         $('btn-mode-rhythm').addEventListener('click', toggleRhythmMode);
     $('btn-mode-lock').addEventListener('click', () => {
         const s = state.song;
-        if (s && confirm(`リズム指示${s.rhythm_hidden ? 'なし' : 'あり'} で確定します。確定すると見比べのボタンは消えて、元に戻せません。よろしいですか？`)) lockModes();
+        if (s && confirm(`反拍補正${s.half_beat_off ? 'なし' : 'あり'}・リズム指示${s.rhythm_hidden ? 'なし' : 'あり'} で確定します。確定すると見比べのボタンは消えて、元に戻せません。よろしいですか？`)) lockModes();
     });
     // 曲の情報 (タイトル・歌・作詞・作曲)
     let infoTyping = null, infoSheetTimer = null;
