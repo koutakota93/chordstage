@@ -460,7 +460,7 @@ html[data-theme="hclight"] {color-scheme:light}
         .song-info label { white-space: nowrap; }
 
         /* ChordPro のプレビュー */
-        .cp-preview { background: var(--c-deep2); border: 1px solid var(--c-border); border-radius: 8px; padding: 0.5rem 0.9rem 0.9rem; margin-bottom: 0.75rem; flex-shrink: 0; }
+        .cp-preview { position: relative; background: var(--c-deep2); border: 1px solid var(--c-border); border-radius: 8px; padding: 0.5rem 0.9rem 0.9rem; margin-bottom: 0.75rem; flex-shrink: 0; }
         .cp-head { display: flex; align-items: center; gap: 0.4rem; padding: 0.25rem 0; }
         .cp-rendered { font-size: 1.05rem; }
         .cp-head .tool-btn { padding: 0.2rem 0.55rem; font-size: 0.78rem; }
@@ -650,6 +650,9 @@ html[data-theme="hclight"] {color-scheme:light}
         #pick-move-bar button { border: 0; border-radius: 8px; padding: 0.5rem 1rem; font-size: 1rem; font-weight: bold; background: #1f1300; color: #fbbf24; }
         body.tablet .meter-menu button { padding: 0.75rem 1rem; font-size: 1.05rem; }
         body.tablet .meter-menu { max-width: 92vw; }
+        /* 選んだ小節のそばに出す「コピー / 貼り付け」 */
+        .bar-pop { flex-wrap: nowrap; }
+        .bar-pop button { white-space: nowrap; }
         .dm-addrow { display: flex; gap: 0.4rem; margin: 0.4rem 0; }
         .dm-addrow input { flex: 1; min-width: 0; padding: 0.35rem 0.5rem; }
         .dm-addrow button { white-space: nowrap; }
@@ -799,6 +802,9 @@ html[data-theme="hclight"] {color-scheme:light}
         #touch-panel .tp-page button.active { background: var(--c-accd); border-color: var(--c-accl); }
         /* 操作パネルの設定: 隠すボタン・畳む・下に置く */
         #touch-panel .tp-off, #touch-panel .tp-tabs .tp-off { display: none !important; }
+        /* どのタブを開いていても 1 タップで押せる、リズムの入力の入り口 */
+        #touch-panel .tp-quick { display: flex; gap: 0.3rem; }
+        #touch-panel .tp-quick button { flex: 1 1 0; min-width: 0; min-height: max(40px, var(--tp-bh, 44px)); padding: 0 0.2rem; white-space: nowrap; font-size: 0.85rem; border-radius: 10px; border: 1px solid var(--c-border2); background: var(--c-panel); color: var(--c-t1); touch-action: manipulation; }
         #touch-panel .tp-foot { display: flex; gap: 0.3rem; align-items: stretch; }
         #touch-panel .tp-foot .tp-common { flex: 1 1 auto; margin: 0; padding: 0; border: none; display: flex; gap: 0.3rem; }
         #touch-panel .tp-foot .tp-common button { flex: 1 1 0; min-height: 40px; font-size: 0.85rem; }
@@ -1616,11 +1622,11 @@ html[data-theme="hclight"] {color-scheme:light}
                 <span class="cp-send-note" id="cp-send-note" hidden>歌詞をまとめて移す: 行き先のコードを選んで <kbd>Enter</kbd> / <kbd>Esc</kbd> でやめる</span>
                 <span class="cp-head-gap"></span>
                 <button class="tool-btn" id="btn-send-stage" title="今のコード譜をChordStageに保存して開く">ChordStageへ送る ↗</button>
-                <button class="tool-btn" id="btn-cp-more" title="範囲コピー・演奏の指示・ショートカット一覧・コピー・書き出し">⋯ その他</button>
+                <button class="tool-btn" id="btn-direction" title="選んだコードの小節の前に、演奏の指示 (リズムパターン・楽器の出入り) を入れます (I キー)">♪ 指示 <kbd>I</kbd></button>
+                <button class="tool-btn" id="btn-cp-more" title="範囲コピー・ショートカット一覧・コピー・書き出し">⋯ その他</button>
                 <span class="more-pop" id="cp-more-pop">
                 <button class="tool-btn" id="btn-range-copy" title="選んだ範囲・セクションのコード・リズム・演奏の指示を、同じ小節数だけ別の所へ写します (歌詞は写し先のまま)。⇧クリックで範囲 → ⌘C → 写し先を選んで ⌘V でも写せます">⧉ 範囲コピー</button>
                 <button class="tool-btn" id="btn-range-delete" title="⇧クリックで選んだ小節の範囲を、まとめて削除します">🗑 選んだ範囲の小節を削除</button>
-                <button class="tool-btn" id="btn-direction" title="選んだコードの小節の前に、演奏の指示 (リズムパターン・楽器の出入り) を入れます (I キー)">♪ 指示 <kbd>I</kbd></button>
                 <button class="tool-btn" id="btn-chord-keys" title="ショートカットの一覧を表示 / 隠す">⌨ ショートカット一覧</button>
                 <button class="tool-btn" id="btn-chordpro" title="ChordPro をコピー">📋 ChordPro をコピー</button>
                 <button class="tool-btn" id="btn-chordpro-dl" title=".cho で保存">📥 .cho</button>
@@ -6203,6 +6209,7 @@ function switchTab(tabId) {
 // ---------------------------------------------------------------------------
 async function loadSong(data, { reloadAudio = true, keepHistory = false } = {}) {
     state.loading = true;
+    if (!keepHistory) state.barClip = null;  // 別の曲の小節番号は使えない
     state.song = data;
     state.song.lyric_syllables = state.song.lyric_syllables || [];
     if (!state.song.library_title && state.song.filename) state.song.library_title = state.song.filename.replace(/\.[^.]+$/, '');
@@ -6445,6 +6452,7 @@ function setupTablet() {
     panel.innerHTML = TOUCH_TABS.map(([id, , btns], i) => `<div class="tp-page" data-page="${id}"${i ? ' hidden' : ''}>${btns.map(([act, label, cls = '']) =>
             act === 'note' ? `<p class="tp-note">${label}</p>` : `<button data-act="${act}">${label}</button>`).join('')}</div>`).join('')
         + `<div class="tp-tabs">${TOUCH_TABS.map(([id, label], i) => `<button data-tp="${id}" class="${i ? '' : 'active'}">${label}</button>`).join('')}</div>`
+        + `<div class="tp-quick"><button data-act="direction">♪ 指示</button><button data-act="rhythm8">♪ 8分</button><button data-act="rhythm16">♬ 16分</button></div>`
         + `<div class="tp-foot"><div class="tp-common"><button data-act="undo">↶ 元に戻す</button><button data-act="redo">↷ やり直す</button></div>`
         + `<div class="tp-tools"><button data-act="tp-collapse" id="tp-collapse" title="操作パネルを畳む / 開く">▾</button><button data-act="tp-settings" title="操作パネルの設定 (位置・大きさ・表示するボタン)">⚙</button></div></div>`;
     side.prepend(panel);
@@ -8022,7 +8030,7 @@ async function insertBarAfterPicked() {
         const at = segRanges(text)[j];
         return at ? `${text.slice(0, at.end)}[|]${autoSegs[i + 1]}${text.slice(at.end)}` : text;
     };
-    if (await applyScoreEdit({ type: 'insert_bar', after: i, meter: bar.meter }, bars, `${i + 1}小節目の後ろに小節を追加しました`, retext)) pickBar(i + 1);
+    if (await applyScoreEdit({ type: 'insert_bar', after: i, meter: bar.meter }, bars, `${i + 1}小節目の後ろに小節を追加しました`, retext)) { state.barClip = null; pickBar(i + 1); }
 }
 
 // 表示しているコード譜の小節 (segRanges の番号) → 曲のデータの小節
@@ -8091,7 +8099,7 @@ async function deleteBars(js, is) {
     const message = `${label} を削除しました`;
     if (!is.length || window.EDIT_MODE) commitChordProLines(retext(chordProOutput()).split('\n'), message);  // 編集版にはデータを書き直すサーバーがない
     else if (!(await applyScoreEdit({ type: 'delete_bars', bars: is }, bars, message, js.length ? retext : null))) return;
-    state.barRange = null;
+    state.barRange = state.barClip = null;  // コピーは小節の番号で覚えているので、番号がずれたら使えない
     // 消した所の小節を選んだままにする
     const after = Math.min(...js), els = [...$('cp-rendered').querySelectorAll('.cp-chord[data-k]')];
     const el = els.find(e => barOfShownElement(e) >= after) || els.at(-1);
@@ -12002,7 +12010,37 @@ function extendBarRange(el) {
     selectChordElement(el, !wavesurfer?.isPlaying());
     markBarRange();
     const n = state.barRange.to - state.barRange.from + 1;
-    showHint(`${state.barRange.from + 1}〜${state.barRange.to + 1}小節目 (${n} 小節) を選びました。⌘C でコピー → 写し先の頭の小節を選んで ⌘V`);
+    showHint(`${state.barRange.from + 1}〜${state.barRange.to + 1}小節目 (${n} 小節) を選びました。コピー → 写し先の頭の小節を選んで貼り付け`);
+    openBarPop(el);
+}
+
+// 選んだ小節のそばに出すメニュー: 範囲を選んでいれば「コピー」、コピーしてあれば「貼り付け」と「コピーを取り消す」
+function openBarPop(el) {
+    document.querySelector('.bar-pop')?.remove();
+    const clip = state.barClip, dest = state.barRange ? state.barRange.from : barOfShownElement(el);
+    if (!state.barRange && !clip) return;
+    const pop = document.createElement('div');
+    pop.className = 'meter-menu bar-pop';
+    pop.innerHTML = (state.barRange ? '<button type="button" data-a="copy">⧉ コピー</button>' : '')
+        + (clip ? `<button type="button" data-a="paste">📋 貼り付け (${clip.to - clip.from + 1} 小節)</button><button type="button" data-a="cancel">✕ コピーを取り消す</button>` : '');
+    const host = $('chordpro-preview');  // コード譜と一緒にスクロールする所に置く
+    host.appendChild(pop);
+    const r = el.getBoundingClientRect(), h = host.getBoundingClientRect(), top = scrollHost('tab-chords').getBoundingClientRect().top;
+    const above = r.top - pop.offsetHeight - 8;
+    pop.style.left = `${Math.max(0, Math.min(r.left - h.left, host.clientWidth - pop.offsetWidth - 4))}px`;
+    pop.style.top = `${(above > top + 50 ? above : r.bottom + 30) - h.top}px`;
+    pop.addEventListener('click', (e) => {
+        const a = e.target.closest('button')?.dataset.a;
+        if (!a) return;
+        pop.remove();
+        if (a === 'copy') {
+            copyBarRange();
+            clearBarRange();
+            state.touchRange = false;  // 次のタップで写し先を選べるように
+            document.querySelector('#touch-panel [data-act="range"]')?.classList.remove('active');
+        } else if (a === 'paste') { clearBarRange(); copyBarsTo(clip.from, clip.to, dest); }  // 再生中でも、タップした小節に貼る
+        else { state.barClip = null; showHint('コピーを取り消しました'); }
+    });
 }
 
 function clearBarRange() {
@@ -12020,7 +12058,7 @@ function copyBarRange() {
     if (!s || !rg) { showHint('先に、コピーしたい小節のコードを選んでください (⇧クリックで範囲)'); return; }
     state.barClip = { from: rg.from, to: rg.to };
     const n = rg.to - rg.from + 1;
-    showHint(`${rg.from + 1}〜${rg.to + 1}小節目 (${n} 小節) のコード・リズム・演奏の指示をコピーしました。写し先の頭の小節を選んで ⌘V`);
+    showHint(`${rg.from + 1}〜${rg.to + 1}小節目 (${n} 小節) のコード・リズム・演奏の指示をコピーしました。写し先の頭の小節を選んで貼り付け`);
 }
 
 // ⌘V: 覚えた範囲を、選んでいるコードの小節から同じ小節数だけ写す
@@ -13942,7 +13980,13 @@ document.addEventListener('DOMContentLoaded', () => {
         if ((e.shiftKey || state.touchRange) && state.chordSel && !state.lyricSend) { window.getSelection()?.removeAllRanges(); extendBarRange(el); return; }
         if (!state.lyricSend) clearBarRange();  // 歌詞をまとめて移す途中 (送り先を選んでいる) は、選んだ範囲を残す
         selectChordElement(el, true);
+        if (!state.lyricSend) openBarPop(el);
     });
+    // メニューの外を触る・キーを押すと閉じる
+    for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, (e) => {
+        const pop = document.querySelector('.bar-pop');
+        if (pop && !pop.contains(e.target)) pop.remove();
+    }, true);
     // ダブルクリックした行を、その場で ChordPro のテキストとして直接編集する
     // リズムの拡大: 乗せた並びに cp-zoom を付ける (クリックで書き直したあとも toggleAccentAtUnit が付け直す)
     $('cp-rendered').addEventListener('mouseover', (e) => {
