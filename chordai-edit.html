@@ -150,6 +150,7 @@ body.edit-mode #btn-quit,
 body.edit-mode #waveform,
 body.edit-mode #sec-sheet,
 body.edit-mode footer,
+body.edit-mode #btn-send-stage,
 body.edit-mode #btn-new-song,
 body.edit-mode .pitch-play,
 body.edit-mode #btn-chordpro-sync,
@@ -394,6 +395,7 @@ html[data-theme="hclight"] {color-scheme:light}
         .panel select, .panel input[type=number] { padding: 0.2rem 0.35rem; font-size: 0.8rem; }
         .panel .hint { color: var(--c-m1); font-size: 0.75rem; }
         .panel .shift-group { gap: 0.3rem; }
+        #sheet-pedal[aria-pressed="true"] { background: var(--c-acc2); }
         #tab-sheet .sheet-toolbar { position: sticky; top: -1rem; z-index: 20; box-shadow: 0 4px 12px rgba(0,0,0,0.4); }
 
         /* 広い画面: タイトル・曲の情報・タブ・操作パネルをすべて左の列に集め、
@@ -947,6 +949,17 @@ html[data-theme="hclight"] {color-scheme:light}
 
         /* Sheet Music Tab */
         #paper { background: white; color: black; padding: 1rem; border-radius: 8px; flex-shrink: 0; min-width: 0; max-width: 100%; box-sizing: border-box; overflow-x: auto !important; }
+        #paper { width: var(--sheet-width, 100%); margin-inline: auto; }
+        #sheet-view-controls { background: var(--c-panel); padding: 0.4rem; border-radius: 6px; margin-bottom: 0.5rem; }
+        body #tab-sheet.active.sheet-fullscreen {
+            position: fixed; inset: 0; z-index: 900; display: block; padding: 0; margin: 0; border: 0; background: var(--c-bg);
+        }
+        body #tab-sheet.sheet-fullscreen .main {
+            box-sizing: border-box; height: 100%; overflow: auto; padding: 0.5rem max(0.5rem, env(safe-area-inset-right))
+                max(0.5rem, env(safe-area-inset-bottom)) max(0.5rem, env(safe-area-inset-left));
+        }
+        #tab-sheet.sheet-fullscreen .side, #tab-sheet.sheet-fullscreen .key-strip, #tab-sheet.sheet-fullscreen #abc-editor { display: none; }
+        #tab-sheet.sheet-fullscreen #sheet-view-controls { position: sticky; top: 0; z-index: 20; }
         .abcjs-note, .abcjs-rest { cursor: pointer; }
         .abcjs-note_selected, .abcjs-note_selected * { fill: var(--c-acc2) !important; stroke: var(--c-acc2) !important; }
         #abc-audio { margin-bottom: 1rem; }
@@ -1022,6 +1035,8 @@ html[data-theme="hclight"] {color-scheme:light}
         /* 保存した曲 */
         .library { max-width: 900px; width: 100%; margin: 0 auto; box-sizing: border-box; }
         .library-head { display: flex; gap: 0.75rem; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; }
+        #completion-filter { gap: .45rem; }
+        #completion-filter [aria-pressed="true"] { background: #17634f; color: white; border-color: #37ba92; }
         .library-head h2 { margin: 0; font-size: 1.2rem; }
         .library-head .url-input { max-width: 320px; }
         .library-list { display: flex; flex-direction: column; gap: 0.5rem; }
@@ -1036,7 +1051,7 @@ html[data-theme="hclight"] {color-scheme:light}
         .lib-item.analyzing { border-color: var(--c-acc2); } .lib-item.analyzing .lib-badge { background: var(--c-accd); color: #fff; }
         .lib-item.draft { border-color: #b45309; } .lib-item.draft .lib-badge { background: #78350f; color: #fde68a; }
         .lib-item.error .lib-badge { background: #7f1d1d; color: #fecaca; }
-        .lib-actions { display: flex; gap: 0.4rem; flex-shrink: 0; }
+        .lib-actions { display: flex; flex-wrap: wrap; max-width: 65%; gap: 0.4rem; flex-shrink: 0; }
         .lib-actions .tool-btn { padding: 0.35rem 0.7rem; font-size: 0.85rem; }
         .lib-actions .danger:hover { background: #7f1d1d; border-color: #b91c1c; }
         .studio-library-link { margin-top: 1rem; font-size: 0.85rem; color: var(--c-m1); }
@@ -1136,7 +1151,8 @@ html[data-theme="hclight"] {color-scheme:light}
             .studio-panel { padding: 1rem; margin: 0.5rem auto; }
             .file-drop { padding: 1.5rem; }
             .search-row { flex-wrap: wrap; }
-            .sheet-help { display: none; }
+            .tab-sub, .sheet-help { display: none; }
+            #tab-sheet .sheet-toolbar { position: static; box-shadow: none; }
             .panel .shift-group { flex-wrap: wrap; white-space: normal; }
             .panel .hint { display: none; }
             footer { height: auto; min-height: 96px; padding: 0 0.75rem; }
@@ -1428,7 +1444,12 @@ html[data-theme="hclight"] {color-scheme:light}
                 <input type="search" id="library-filter" class="url-input" placeholder="曲名で絞り込み">
                 <button class="tool-btn" id="library-refresh">↻ 更新</button>
             </div>
-            <div class="help" style="margin-bottom: 0.75rem;">解析した曲は自動で保存されます。歌詞・音符・コードの手直しも自動で保存されます。</div>
+            <div class="help" style="margin-bottom: 0.75rem;">解析した曲は自動で保存されます。「完成にする」で保存済みの譜面を精度検証用に固定します。修正を反映するには「✓ 完成済み」を押して解除し、再度完成にしてください。</div>
+            <div id="completion-filter" role="group" aria-label="完成状態で絞り込み" class="library-head">
+                <button class="tool-btn" data-mode="all" aria-pressed="true">すべて</button>
+                <button class="tool-btn" data-mode="yes" aria-pressed="false">完成済み</button>
+                <button class="tool-btn" data-mode="no" aria-pressed="false">作成中</button>
+            </div>
             <div class="library-list" id="library-list"></div>
         </div>
     </div>
@@ -1594,6 +1615,7 @@ html[data-theme="hclight"] {color-scheme:light}
                 </span>
                 <span class="cp-send-note" id="cp-send-note" hidden>歌詞をまとめて移す: 行き先のコードを選んで <kbd>Enter</kbd> / <kbd>Esc</kbd> でやめる</span>
                 <span class="cp-head-gap"></span>
+                <button class="tool-btn" id="btn-send-stage" title="今のコード譜をChordStageに保存して開く">ChordStageへ送る ↗</button>
                 <button class="tool-btn" id="btn-cp-more" title="範囲コピー・演奏の指示・ショートカット一覧・コピー・書き出し">⋯ その他</button>
                 <span class="more-pop" id="cp-more-pop">
                 <button class="tool-btn" id="btn-range-copy" title="選んだ範囲・セクションのコード・リズム・演奏の指示を、同じ小節数だけ別の所へ写します (歌詞は写し先のまま)。⇧クリックで範囲 → ⌘C → 写し先を選んで ⌘V でも写せます">⧉ 範囲コピー</button>
@@ -1659,13 +1681,6 @@ html[data-theme="hclight"] {color-scheme:light}
                 </span>
             </div>
             <div class="panel-row">
-                <span class="row-label">表示</span>
-                <span class="shift-group" title="五線譜の拡大・縮小">
-                    <button class="tool-btn" id="btn-zoom-out" title="縮小 (- キー)">－</button>
-                    <button class="tool-btn" id="zoom-label" title="等倍に戻す" style="min-width: 3.8em;">100%</button>
-                    <button class="tool-btn" id="btn-zoom-in" title="拡大 (= キー)">＋</button>
-                </span>
-                <span class="toolbar-sep"></span>
                 <span class="row-label">書き出し</span>
                 <button class="tool-btn" id="btn-export-mscz">MuseScore</button>
                 <button class="tool-btn" id="btn-export-abc">ABC</button>
@@ -1718,6 +1733,25 @@ html[data-theme="hclight"] {color-scheme:light}
         </details>
         </aside>
         <div class="main">
+        <div class="panel-row" id="sheet-view-controls">
+            <button class="tool-btn" id="sheet-fullscreen" type="button" aria-pressed="false">全画面</button>
+            <label>ページ横幅
+                <select id="sheet-width">
+                    <option value="100">100%</option>
+                    <option value="90">90%</option>
+                    <option value="80">80%</option>
+                    <option value="70">70%</option>
+                    <option value="60">60%</option>
+                </select>
+            </label>
+            <span class="shift-group" title="五線譜の拡大・縮小">
+                <button class="tool-btn" id="btn-zoom-out" title="縮小 (- キー)">－</button>
+                <button class="tool-btn" id="zoom-label" title="等倍に戻す" style="min-width: 3.8em;">100%</button>
+                <button class="tool-btn" id="btn-zoom-in" title="拡大 (= キー)">＋</button>
+            </span>
+            <button class="tool-btn" id="sheet-pedal" type="button" aria-pressed="false">ペダルモード</button>
+            <span id="sheet-pedal-help" hidden>Page Up / Page Down または ↑ / ↓ で譜面を送る</span>
+        </div>
         <div class="key-strip" aria-label="よく使うショートカット">
             <span><b>音符をクリック</b> 選ぶ</span><span><kbd>←</kbd><kbd>→</kbd> 前後の音符</span><span><kbd>↑</kbd><kbd>↓</kbd> 音程</span>
             <span><b>歌詞を入力</b> → <kbd>Enter</kbd> 次の音符</span><span><kbd>[</kbd><kbd>]</kbd> 歌詞を 1 音ずらす</span>
@@ -4446,9 +4480,12 @@ function renderSheet({ force = false } = {}) {
 
     // 等倍 (100%) の広い画面は幅いっぱいに表示。拡大・縮小したときや幅の狭い画面では、
     // 音符の大きさを変えて 1 段に入る小節数を折り返しで調整する
-    const narrow = window.innerWidth < 700;
+    const paper = $('paper');
+    const paperStyle = getComputedStyle(paper);
+    const availableWidth = paper.clientWidth - parseFloat(paperStyle.paddingLeft) - parseFloat(paperStyle.paddingRight);
+    const narrow = availableWidth < 700;
     const scale = (narrow ? 0.8 : 1) * sheetZoom / 100;
-    const width = Math.max(260, (($('paper').parentElement || $('tab-sheet')).clientWidth - 40) / scale);
+    const width = Math.max(260, availableWidth / scale);
     // 小節番号・セクション名などは表示用のテキストにだけ入れる (楽譜テキストの行番号を変えないため)
     const shown = shownAbc(text);
     visualObj = ABCJS.renderAbc('paper', shown, {
@@ -4476,7 +4513,7 @@ function renderSheet({ force = false } = {}) {
                     input.value = '';
                     input.dataset.note = '';
                     $('note-lyric-word').innerText = '休符: + で音符を追加 / で分ける';
-                } else {
+                } else if (!TABLET && !matchMedia('(pointer: coarse)').matches && !sheetPedalEnabled()) {
                     setTimeout(focusNoteLyric, 0);  // 選んだらすぐ歌詞を打てるように
                 }
                 playFromSelectedNote(!!abcelem.rest);
@@ -4953,6 +4990,10 @@ function commitNoteLyric(move) {
 }
 
 // タブの中でスクロールする要素 (広い画面では右の列、それ以外はタブ全体)
+function sheetPedalEnabled() {
+    return $('sheet-pedal').getAttribute('aria-pressed') === 'true';
+}
+
 function scrollHost(tabId) {
     const tab = $(tabId);
     const main = tab.querySelector('.main');
@@ -4999,7 +5040,7 @@ function highlightPlayingNote(t) {
     if (playingNote === null) return;
     const els = noteElements(playingNote);
     els.forEach(e => e.classList.add('playing-note'));
-    if (els[0] && wavesurfer.isPlaying() && $('tab-sheet').classList.contains('active')) {
+    if (els[0] && !sheetPedalEnabled() && wavesurfer.isPlaying() && $('tab-sheet').classList.contains('active')) {
         const box = scrollHost('tab-sheet').getBoundingClientRect(), r = els[0].getBoundingClientRect();
         if (r.top < box.top + 80 || r.bottom > box.bottom - 20) els[0].scrollIntoView({ block: 'center', behavior: 'smooth' });
     }
@@ -6109,6 +6150,10 @@ function updateStickyOffsets() {
 }
 
 function switchTab(tabId) {
+    if (tabId !== 'sheet' && $('tab-sheet').classList.contains('sheet-fullscreen')) {
+        setSheetFullscreen(false);
+        if (document.fullscreenElement === $('tab-sheet')) document.exitFullscreen().catch(() => {});
+    }
     document.querySelectorAll('.tab-content').forEach(el => el.classList.toggle('active', el.id === 'tab-' + tabId));
     if (tabId === 'chords') requestAnimationFrame(updateStickyOffsets);
     document.querySelectorAll('.tab-btn').forEach(el => el.classList.toggle('active', el.dataset.tab === tabId));
@@ -6323,7 +6368,7 @@ function setPlayRate(rate) {
 
 // ---------------------------------------------------------------------------
 // タブレット表示 (Android アプリ・?tablet=1): キーボードなしで、聞きながらコード譜を直す。
-//   右の列に大きな操作ボタン (コード・リズム・歌詞・小節)、コードの長押し (または「範囲」) で範囲を選ぶ。五線譜は出さない
+//   右の列に大きな操作ボタン (コード・リズム・歌詞・小節)、コードの長押し (または「範囲」) で範囲を選ぶ
 // ---------------------------------------------------------------------------
 const TABLET = /[?&]tablet=1/.test(location.search) || /ChordAIApp/.test(navigator.userAgent) || matchMedia('(pointer: coarse)').matches;
 // 別の Mac (ブラウザ・mac/ のアプリ) から Tailscale でつないでいるとき: 本体を止める「⏻ 終了」などを出さない
@@ -6451,9 +6496,8 @@ function setupTablet() {
     }, true);
     applyTpSettings();
     pullTpSettings();
-    // 五線譜のタブは出さない。タブの名前は短くする (番号を付けない)
-    document.querySelector('.tab-btn[data-tab="sheet"]')?.remove();
-    for (const [tab, name] of [['studio', '＋ 解析'], ['chords', '♪ コード譜'], ['library', '📚 曲']]) {
+    // タブの名前は短くする (番号を付けない)
+    for (const [tab, name] of [['studio', '＋ 解析'], ['chords', '♪ コード譜'], ['sheet', '五線譜'], ['library', '📚 曲']]) {
         const b = document.querySelector(`.tab-btn[data-tab="${tab}"]`);
         if (b) b.textContent = name;
     }
@@ -7146,21 +7190,28 @@ async function loadLibrary() {
 function renderLibrary() {
     const box = $('library-list');
     const q = $('library-filter').value.trim().toLowerCase();
-    const items = (state.library || []).filter(m => !q || [m.title, m.song_title, m.artist, m.source].some(x => (x || '').toLowerCase().includes(q)));
+    const filters = $('completion-filter');
+    const mode = filters.querySelector('[aria-pressed=true]').dataset.mode;
+    const all = state.library || [];
+    const done = all.filter(m => m.completed).length;
+    const counts = {all: 'すべて ' + all.length, yes: '完成済み ' + done, no: '作成中 ' + (all.length - done)};
+    for (const btn of filters.querySelectorAll('button')) btn.textContent = counts[btn.dataset.mode] + '曲';
+    const items = all.filter(m => mode === 'all' || !!m.completed === (mode === 'yes')).filter(m => !q || [m.title, m.song_title, m.artist, m.source].some(x => (x || '').toLowerCase().includes(q)));
+    clearTimeout(renderLibrary.timer);
+    if (all.some(m => m.status === 'analyzing') && $('tab-library').classList.contains('active')) {
+        renderLibrary.timer = setTimeout(() => { if ($('tab-library').classList.contains('active')) loadLibrary(); }, 2000);
+    }
     if (!items.length) {
         box.innerHTML = `<div class="result-msg">${state.library?.length ? '該当する曲がありません' : 'まだ保存した曲はありません。「スタジオ」で曲を解析すると、ここに追加されます。'}</div>`;
         return;
     }
     box.innerHTML = '';
-    if (items.some(m => m.status === 'analyzing') && $('tab-library').classList.contains('active')) {
-        clearTimeout(renderLibrary.timer);
-        renderLibrary.timer = setTimeout(() => { if ($('tab-library').classList.contains('active')) loadLibrary(); }, 2000);
-    }
     for (const m of items) {
         if (m.status) { box.appendChild(unfinishedLibraryItem(m)); continue; }
         const item = document.createElement('div');
         item.className = 'lib-item' + (state.song?.job_id === m.id ? ' current' : '');
         const info = [
+            m.completed ? '✓ 完成済み' : '○ 作成中',
             '更新 ' + formatDate(m.updated || m.created),
             m.duration ? formatTime(m.duration) : '',
             m.key ? 'キー ' + m.key : '',
@@ -7173,11 +7224,31 @@ function renderLibrary() {
                 <div class="lib-sub">${escapeHtml(info)}</div>
             </div>
             <div class="lib-actions">
+                <button class="tool-btn" data-act="complete" aria-pressed="${!!m.completed}" style="${m.completed ? 'border-color:#10b981' : ''}">${m.completed ? '✓ 完成済み' : '完成にする'}</button>
                 <button class="tool-btn" data-act="open">開く</button>
                 <button class="tool-btn" data-act="reanalyze" title="保存してある音源から解析し直します (元の曲は残ります)">再解析</button>
                 <button class="tool-btn" data-act="rename">名前変更</button>
                 <button class="tool-btn danger" data-act="delete">削除</button>
             </div>`;
+        item.querySelector('[data-act=complete]').onclick = async e => {
+            const btn = e.currentTarget;
+            if (m.completed && !confirm('完成を解除して検証対象から外しますか？ 保存した曲は残ります。')) return;
+            btn.disabled = true;
+            try {
+                if (!m.completed && state.song?.job_id === m.id) {
+                    await (saveTimer ? saveNow() : saveChain);
+                    if (!$('save-status').classList.contains('saved') && $('save-status').matches('.error,.pending,.saving'))
+                        throw Error('譜面の保存を確認してください');
+                }
+                const res = await fetch(API_BASE + '/api/library/' + m.id + '/completion', {
+                    method: 'PUT', headers: {'Content-Type':'application/json'},
+                    body: JSON.stringify({completed: !m.completed})
+                });
+                if (!res.ok) throw Error('完成状態を変更できませんでした');
+                m.completed = (await res.json()).completed;
+                renderLibrary();
+            } catch (err) { alert(err.message); btn.disabled = false; }
+        };
         item.querySelector('.lib-main').addEventListener('click', () => openLibrarySong(m.id));
         item.querySelector('[data-act=open]').addEventListener('click', () => openLibrarySong(m.id));
         item.querySelector('[data-act=rename]').addEventListener('click', () => renameLibrarySong(m));
@@ -12511,7 +12582,8 @@ function sectionAtLine(lines, li) {
 
 // 選んだコードの小節を、上 (-1) の行の最後 / 下 (+1) の行の頭へ移す (⇧↑ ⇧↓。行の頭をずらす)。
 // 小節の順番は変えないので、上へは「行の頭からその小節まで」、下へは「その小節から行の最後まで」をまとめて移す。
-// 移して空になった行は、となりの行とまとめる。セクションの見出しは越えない (演奏の指示 {ci:…} は越える)
+// 移して空になった行は、となりの行とまとめる。セクションの見出しは越えない (演奏の指示 {ci:…} は越える)。
+// 下の行がないとき (セクションの最後の行) は、新しい行を作って移す
 function moveBarToLine(dir) {
     state.chordSelByKey = true;
     if (followPlayhead()) { selectChordAtPlayhead(); renderChordProPreview(); }
@@ -12528,7 +12600,9 @@ function moveBarToLine(dir) {
     let nk = li + dir;
     while (nk >= 0 && nk < lines.length && (!lines[nk].trim() || /^\{(?:ci|comment_italic):/i.test(lines[nk]))) nk += dir;
     const isBarLine = (l) => l != null && !/^\s*\{/.test(l) && /\[\|+\]/.test(l);
-    if (!isBarLine(lines[nk])) { showHint(dir < 0 ? '上の行がありません (セクションの頭の行です)' : '下の行がありません (セクションの最後の行です)'); return; }
+    const addLine = dir > 0 && !isBarLine(lines[nk]);  // セクションの最後の行から下へ: すぐ下に新しい行を作る
+    if (dir < 0 && !isBarLine(lines[nk])) { showHint('上の行がありません (セクションの頭の行です)'); return; }
+    if (addLine && j === 0) { showHint('この小節は、すでにセクションの最後の行の頭にあります'); return; }
     // 2 つの行をつなぐ: 前の行の最後の小節線を外して続ける (後ろの行の頭の歌い出し「痛(い[|]」は、前の行の最後の小節に入る)
     const join = (a, b) => {
         const t = a.replace(/\[\|\]\s*$/, '');
@@ -12545,7 +12619,8 @@ function moveBarToLine(dir) {
         const cut = marks[j];  // 選んだ小節の前の小節線から下へ
         const keep = line.slice(0, cut.end), moved = line.slice(cut.at);
         const whole = j === 0 && !line.slice(0, cut.at).trim();
-        out[nk] = join(whole ? line : moved, lines[nk]);
+        if (addLine) out.splice(li + 1, 0, moved);
+        else out[nk] = join(whole ? line : moved, lines[nk]);
         if (whole) out.splice(li, 1); else out[li] = keep;
     }
     const s = state.song;
@@ -13405,6 +13480,56 @@ const ZOOM_LEVELS = [50, 67, 80, 100, 125, 150, 200];
 let sheetZoom = 100;
 try { sheetZoom = ZOOM_LEVELS.includes(Number(localStorage.getItem('chordai.zoom'))) ? Number(localStorage.getItem('chordai.zoom')) : 100; } catch (e) { /* 保存できない環境 */ }
 
+function setSheetFullscreen(enabled) {
+    const tab = $('tab-sheet');
+    tab.classList.toggle('sheet-fullscreen', enabled);
+    const button = $('sheet-fullscreen');
+    button.setAttribute('aria-pressed', String(enabled));
+    button.textContent = enabled ? '全画面を終了' : '全画面';
+    if (tab.classList.contains('active')) renderSheet();
+}
+
+function setupSheetView() {
+    const tab = $('tab-sheet');
+    const width = $('sheet-width');
+    try {
+        const saved = localStorage.getItem('chordai.sheetWidth');
+        if (Array.from(width.options).some(option => option.value === saved)) width.value = saved;
+    } catch (e) { /* 保存できない環境 */ }
+    const applyWidth = () => $('paper').style.setProperty('--sheet-width', width.value + '%');
+    applyWidth();
+    width.addEventListener('change', () => {
+        applyWidth();
+        try { localStorage.setItem('chordai.sheetWidth', width.value); } catch (e) { /* 保存できない環境 */ }
+        renderSheet();
+    });
+
+    $('sheet-fullscreen').addEventListener('click', async () => {
+        if (tab.classList.contains('sheet-fullscreen')) {
+            if (document.fullscreenElement === tab) {
+                await document.exitFullscreen();
+            } else {
+                setSheetFullscreen(false);
+            }
+            return;
+        }
+        setSheetFullscreen(true);
+        if (document.fullscreenEnabled && tab.requestFullscreen) {
+            try { await tab.requestFullscreen(); } catch (e) { /* アプリ内の全画面表示を使う */ }
+        }
+    });
+    let nativeFullscreen = false;
+    document.addEventListener('fullscreenchange', () => {
+        if (document.fullscreenElement === tab) {
+            nativeFullscreen = true;
+            setSheetFullscreen(true);
+        } else if (nativeFullscreen) {
+            nativeFullscreen = false;
+            setSheetFullscreen(false);
+        }
+    });
+}
+
 function setSheetZoom(dir) {
     const i = ZOOM_LEVELS.indexOf(sheetZoom);
     const next = ZOOM_LEVELS[Math.max(0, Math.min(ZOOM_LEVELS.length - 1, (i < 0 ? 3 : i) + dir))];
@@ -13480,6 +13605,17 @@ document.addEventListener('DOMContentLoaded', () => {
     $('btn-lyric-range-next').addEventListener('click', () => shiftRangeLyrics(1));
     $('chord-check-panel').addEventListener('click', onChordCheckClick);
     window.addEventListener('resize', updateStickyOffsets);
+    setupSheetView();
+    let sheetResizeTimer;
+    window.addEventListener('resize', () => {
+        clearTimeout(sheetResizeTimer);
+        if ($('tab-sheet').classList.contains('active')) sheetResizeTimer = setTimeout(() => renderSheet(), 150);
+    });
+    $('sheet-pedal').addEventListener('click', (e) => {
+        const enabled = !sheetPedalEnabled();
+        e.currentTarget.setAttribute('aria-pressed', String(enabled));
+        $('sheet-pedal-help').hidden = !enabled;
+    });
     try { $('chord-keys').hidden = localStorage.getItem('chordai.chordKeys') !== '1'; } catch (e) { /* 保存できない環境 */ }
     $('btn-chord-keys').classList.toggle('active', !$('chord-keys').hidden);
     $('btn-chord-keys').addEventListener('click', () => {
@@ -13537,6 +13673,24 @@ document.addEventListener('DOMContentLoaded', () => {
         applyPlaybackKey();
     });
     $('accidental-select').addEventListener('change', updateTranspose);
+    $('btn-send-stage').addEventListener('click', () => {
+        const raw = state.song && chordProOutput();
+        if (!raw || !raw.trim()) return showToast('送るコード譜がありません', true);
+        // ChordStage の取り込み用フラグメント。譜面を HTTP リクエストに含めない。
+        const url = new URL('https://koutakota93.github.io/chordstage/');
+        const params = new URLSearchParams({ import: raw });
+        if (!/^\s*\{(?:title|t):\s*[^}\s]/im.test(raw)) params.set('title', baseName());
+        url.hash = params.toString();
+        if (/ChordAIApp\//.test(navigator.userAgent)) {
+            if (/ChordAIApp\/1\.0(?:\s|$)/.test(navigator.userAgent)) {
+                return showToast('ChordStageへの送信には、Chord AIアプリを1.0.1以降に更新してください', true);
+            }
+            // Android の WebViewClient から外部ブラウザへ渡す。
+            location.assign(url.href);
+        } else {
+            window.open(url.href, '_blank', 'noopener,noreferrer');
+        }
+    });
     $('btn-chordpro').addEventListener('click', exportChordPro);
     document.querySelectorAll('.cp-view').forEach(b => b.addEventListener('click', () => switchChordProView(b.dataset.view)));
         $('btn-mode-half').addEventListener('click', toggleHalfBeatMode);
@@ -13766,6 +13920,12 @@ document.addEventListener('DOMContentLoaded', () => {
     setupTablet();
     startHeartbeat();
     $('library-refresh').addEventListener('click', loadLibrary);
+    $('completion-filter').addEventListener('click', e => {
+        const selected = e.target.closest('button');
+        if (!selected) return;
+        for (const btn of e.currentTarget.querySelectorAll('button')) btn.setAttribute('aria-pressed', String(btn === selected));
+        renderLibrary();
+    });
     $('library-filter').addEventListener('input', renderLibrary);
     $('link-library').addEventListener('click', () => switchTab('library'));
     document.querySelectorAll('.bar-shift-btn').forEach(b => b.addEventListener('click',
@@ -13886,6 +14046,23 @@ document.addEventListener('DOMContentLoaded', () => {
     document.addEventListener('keydown', (e) => {
         const tag = document.activeElement?.tagName;
         const typing = ['TEXTAREA', 'INPUT', 'SELECT'].includes(tag);
+        if (e.key === 'Escape' && !document.fullscreenElement && $('tab-sheet').classList.contains('sheet-fullscreen')) {
+            e.preventDefault();
+            setSheetFullscreen(false);
+            return;
+        }
+        if (!typing && !e.defaultPrevented && !e.isComposing && !e.target.isContentEditable
+            && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey
+            && $('tab-sheet').classList.contains('active') && sheetPedalEnabled()) {
+            const direction = { PageUp: -1, ArrowUp: -1, PageDown: 1, ArrowDown: 1 }[e.key];
+            if (direction === 1 || direction === -1) {
+                e.preventDefault();
+                const host = scrollHost('tab-sheet');
+                const behavior = e.repeat || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+                host.scrollBy({ top: direction * Math.max(24, Math.round(host.clientHeight / 5)), behavior });
+                return;
+            }
+        }
         if (!typing && !e.metaKey && !e.ctrlKey && $('tab-sheet').classList.contains('active') && (e.key === '=' || e.key === '-')) {
             e.preventDefault();
             setSheetZoom(e.key === '=' ? 1 : -1);
