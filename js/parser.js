@@ -54,7 +54,7 @@ export function rhythmBeats(str) {
     if (ch in NOTE_BEATS) vals.push(NOTE_BEATS[ch]);
     else if (ch === '○') vals.push(null);
   }
-  if (!vals.length) return null;
+  if (!vals.length || (vals.length === 1 && vals[0] === null)) return null; // ○ 1つだけのコードは、小節の残りの長さ
   return vals.reduce((sum, v, i) => {
     if (v !== null) return sum + v;
     let f = null;

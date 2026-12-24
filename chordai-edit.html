@@ -1610,6 +1610,7 @@ html[data-theme="hclight"] {color-scheme:light}
                 <span class="row-label">ChordPro</span>
                 <button class="tool-btn cp-view active" data-view="rendered" title="コード譜の表示に戻ります。テキストで直していた位置のコードを選びます">表示</button>
                 <button class="tool-btn cp-view" data-view="text" title="ChordPro のテキストで直接直します。選んでいたコードの位置から始めます (小節を足す・消すときもここで書き換えます)">テキスト</button>
+                <button class="tool-btn" id="btn-text-copy" title="テキストの内容を全部クリップボードにコピーします" hidden>📋 全部コピー</button>
                 <button class="tool-btn" id="btn-mode-half" title="半拍 (8分音符の裏) の切り替わりの自動補正を入れた結果と、入れていない結果を、タップで切り替えて見比べます。最初に結果を見て、よい方を選んで作業を始めてください">反拍補正: <b id="mode-half-label">あり</b></button>
                 <button class="tool-btn" id="btn-mode-rhythm" title="ドラムの音から自動で入れたリズムの指示 ({ci:…}) を出した結果と、出さない結果を、タップで切り替えて見比べます">リズム指示: <b id="mode-rhythm-label">あり</b></button>
                 <button class="tool-btn" id="btn-mode-lock" title="いまの「リズム指示」の選び方で確定します。確定すると、見比べのボタンは消え、あとから押して元に戻ることがなくなります。コードの位置などを直し始めたときも、そのときの選び方で自動で確定します">✔ この判定で確定</button>
@@ -3030,13 +3031,11 @@ function chordProHtml(text) {
         const units = (str, base = null) => {
             // 長さ: - は 8分音符、= と ≧ は 16分音符、> と ○ (白玉) はその書き方の長さ (= のある所は 16分、それ以外は 8分)。! は長さに数えない
             const acc = /=/.test(str) ? 1 : 2;
-            if (/^[○\s]+$/.test(str)) return esc(str);  // コードの後の ○ 1 つ: そのコードの間ずっと伸ばす
             let o = 0;
             // >! (強いアクセント) は 1 つの枠にまとめ、どの印でも枠の幅を同じにする (クリックで印が変わっても文字の位置がずれないように)
             let at = 0;
-            const nUnits = (str.match(new RegExp(RHY_UNIT_SRC, 'gu')) || []).length;
             const title = 'クリックするたびに > (アクセント) → >! (強いアクセント) → ○ (白玉) → なし (⌥クリックで 16分音符の裏)'
-                + (nUnits <= 1 || ch === 'N.C.' ? '\n※ このコードは 1 つ分 (または N.C.) なので、○ は付けられません' : '');
+                + (ch === 'N.C.' ? '\n※ N.C. の頭には ○ は付けられません' : '');
             return (str.match(new RegExp(`${RHY_UNIT_SRC}|[\\s\\S]`, 'gu')) || []).map(tok => {
                 const c = tok[0];
                 const p = base === null ? '' : ` data-p="${base + at}"`;  // 行の何文字目か
@@ -3492,7 +3491,7 @@ function renderChordProPreview() {
     cpPlayingK = -1;
     cpPlayingC = -1;
     if (wavesurfer?.getDuration()) highlightChordProPosition(wavesurfer.getCurrentTime());
-    ta.hidden = chordProView !== 'text';
+    ta.hidden = $('btn-text-copy').hidden = chordProView !== 'text';
     $('cp-rendered').hidden = chordProView === 'text';
     document.querySelectorAll('.cp-view').forEach(b => b.classList.toggle('active', b.dataset.view === chordProView));
     const custom = state.song.chordpro_text != null;
@@ -4495,10 +4494,24 @@ function writtenTimes(text) {
 
 function exportChordPro() {
     if (!state.song) return;
-    navigator.clipboard.writeText(chordProOutput()).then(
+    copyText(chordProOutput()).then(
         () => showToast('ChordPro形式でクリップボードにコピーしました！'),
         () => showToast('コピーに失敗しました。', true)
     );
+}
+
+// http で開いた画面 (別の端末から Mac に接続したときなど) では navigator.clipboard が使えないので、選択してコピーする
+async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return; } catch (e) { /* 下の方法でコピーする */ }
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.readOnly = true;  // タブレットでキーボードを出さない
+    ta.style.cssText = 'position:fixed;top:0;opacity:0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    if (!ok) throw new Error('copy');
 }
 
 function downloadChordPro() {
@@ -9213,18 +9226,24 @@ function rhythmLen(c, acc) {
     return c === '-' ? 2 : c === '=' || c === '≧' ? 1 : c === '>' || c === '○' ? acc : 0;
 }
 
-// 長さを書いていないコード、コードの直後に ○ を 1 つだけ書いたコード (そのコードの間ずっと伸ばす) は、
-// 小節の残りの長さにする (1 小節に 1 つだけ)。その後ろのコード・アクセント・区切りを後ろへずらす
+// 長さを書いていないコードは、小節の残りの長さにする (1 小節に 1 つだけ)。その後ろのコード・アクセント・区切りを後ろへずらす。
+// コードの直後に ○ を 1 つだけ書いたコード (one: ○ 1 つの長さ) は、ほかと合わせて小節の長さに合えば 1 つ分の白玉、
+// 合わなければ、そのコードの間ずっと伸ばす (残りの長さ)
 function resolveFills(chords, accents, splits, k, total) {
     const fills = chords.filter(c => c.fill);
     if (!fills.length) return k === total;
-    const gap = total - k;
-    if (fills.length > 1 || gap <= 0) return false;
-    const f = fills[0], i = chords.indexOf(f);
-    for (let j = i + 1; j < chords.length; j++) chords[j].slot += gap;
-    for (let j = f.accentsAt; j < accents.length; j++) accents[j] += gap;
-    for (let j = f.splitsAt; j < splits.length; j++) splits[j] += gap;
-    for (const c of chords) { delete c.fill; delete c.accentsAt; delete c.splitsAt; }
+    let open = fills.filter(c => !c.one);
+    let rest = total - k - fills.reduce((n, c) => n + (c.one || 0), 0);
+    if (!open.length && rest && fills.length === 1) { open = fills; rest = total - k; }
+    if (open.length ? open.length > 1 || rest <= 0 : rest) return false;
+    for (const f of fills) {
+        const long = open.includes(f), w = long ? rest : f.one;
+        if (!long) f.mark = 'hold';
+        for (let j = chords.indexOf(f) + 1; j < chords.length; j++) chords[j].slot += w;
+        for (let j = f.accentsAt; j < accents.length; j++) accents[j] += w;
+        for (let j = f.splitsAt; j < splits.length; j++) splits[j] += w;
+    }
+    for (const c of chords) { delete c.fill; delete c.one; delete c.accentsAt; delete c.splitsAt; }
     return true;
 }
 
@@ -9240,7 +9259,8 @@ function parseInstrumentalSeg(seg, slots) {
     const close = () => {
         // コードの後ろに何も書いていない・○ を 1 つだけ書いた: 小節の残りの長さ
         if (cur && /^[○\s]*$/.test(run) && (run.match(/○/g) || []).length <= 1) {
-            k -= rhythmLen(run.includes('○') ? '○' : '', acc);
+            cur.one = rhythmLen(run.includes('○') ? '○' : '', acc);
+            k -= cur.one;
             cur.fill = true;
             delete cur.mark;
             cur.accentsAt = accents.length;
@@ -9331,7 +9351,8 @@ function parseAnnotatedSeg(seg, slots) {
                 continue;
             }
             if (/^[○\s]*○[○\s]*$/.test(inner) && (inner.match(/○/g) || []).length === 1) {
-                fill(pending);  // [C][○]: そのコードの間ずっと伸ばす
+                pending.one = acc;
+                fill(pending);  // [C][○]: 1 つ分の白玉か、そのコードの間ずっと伸ばす (resolveFills で決める)
                 pending = null;
                 continue;
             }
@@ -11578,7 +11599,8 @@ function toggleAccentAtUnit(u, alt) {
     const box = u.closest('.cp-rhythm, .cp-dur');
     const shownLen = Math.round([...(box?.querySelectorAll('.cp-u') || [])].reduce((a, x) => a + Number(x.dataset.w), 0) * 1000) / 1000;
     const dataLen = (ci + 1 < bar.chords.length ? chordPos16(bar, ci + 1) : bar16Units(bar)) - chordPos16(bar, ci);
-    if ((shownLen !== dataLen || lyricsOnlyInText(chordEl, bar)) && u.dataset.p !== undefined) {
+    const oneHold = box?.textContent.replace(/[\[\]\s]/g, '') === '○' && bar.chords[ci].mark === 'hold';  // 1 つ分の白玉 (16分音符でも幅は 8分で数えている)
+    if (((shownLen !== dataLen && !oneHold) || lyricsOnlyInText(chordEl, bar)) && u.dataset.p !== undefined) {
         if (alt) { showHint('手で拍子を書き直した小節では、⌥クリック (16分音符の裏) は使えません。テキストで = を使って書いてください'); return; }
         cpZoomKey = rhythmZoomKey(box) || cpZoomKey;  // 書き直したあとも拡大したまま
         toggleAccentInText(u, chordEl, box);
@@ -11592,10 +11614,7 @@ function toggleAccentAtUnit(u, alt) {
     let next = { none: 'accent', accent: 'strong', strong: 'hold', hold: 'none' }[cur];
     let holdSkipped = false;  // ○ を飛ばしたとき、理由を伝える
     if (next === 'hold' && head) {
-        // 1 つ分しかないコードの ○ は「コードの間ずっと伸ばす」と同じ書き方になるので付けない。N.C. にも付けない
-        const unit = barUses16(bar) ? 1 : 2;
-        const end = ci + 1 < bar.chords.length ? chordPos16(bar, ci + 1) : bar16Units(bar);
-        if (bar.chords[ci].name === 'N.C.' || end - pos <= unit) { next = 'none'; holdSkipped = true; }
+        if (bar.chords[ci].name === 'N.C.') { next = 'none'; holdSkipped = true; }
     }
     // データに印を付けてもコード譜が変わらない小節 (歌詞などをテキストで手直しした小節) は、あとでテキストを直接書き換える
     const textBefore = chordProOutput();
@@ -11640,7 +11659,7 @@ function toggleAccentAtUnit(u, alt) {
     }
     showHint(holdSkipped ? HOLD_SKIP_NOTE : { none: '印を外しました', accent: 'アクセント (>)', strong: '強いアクセント (>!)', hold: '白玉 (○)' }[next]);
 }
-const HOLD_SKIP_NOTE = 'この音は長さが 1 つ分 (または N.C.) なので ○ は付けられません (○ 1 つは「コードの間ずっと伸ばす」の意味になるため)。長いコードで試してください';
+const HOLD_SKIP_NOTE = 'N.C. (音を出さない所) の頭には ○ は付けられません';
 
 
 // リズムの文字 1 つを、コード譜のテキストの上で直接 > → >! → ○ → なし と書き換える (手で小節を割り直した所用)
@@ -11655,12 +11674,21 @@ function toggleAccentInText(u, chordEl, box) {
     const bang = /[!！]/.test(line[p + 1] || '');
     const cur = c === '○' ? 'hold' : /[>≧]/.test(c) ? (bang ? 'strong' : 'accent') : 'none';
     let next = { none: 'accent', accent: 'strong', strong: 'hold', hold: 'none' }[cur];
-    // N.C.・長さが 1 つ分しかないコードの頭には ○ を付けない (○ 1 つは「コードの間ずっと伸ばす」と同じ書き方になる)
-    const units = box ? box.querySelectorAll('.cp-u').length : 0;
-    const holdSkipped = next === 'hold' && (chordEl.textContent.trim() === 'N.C.' || units <= 1);
+    const holdSkipped = next === 'hold' && chordEl.textContent.trim() === 'N.C.';
     if (holdSkipped) next = 'none';
-    const s16 = u.dataset.s16 !== undefined ? u.dataset.s16 === '1' : w === 1;
-    const repl = { none: s16 ? '=' : '-', accent: s16 ? '≧' : '>', strong: (s16 ? '≧' : '>') + '!', hold: '○' }[next];
+    let s16 = u.dataset.s16 !== undefined ? u.dataset.s16 === '1' : w === 1;
+    let none = s16 ? '=' : '-';
+    const shown = box?.textContent.replace(/[\[\]\s]/g, '') || '';
+    if (/^○+$/.test(shown)) {
+        // ○ だけでは 8分か 16分か分からないので小節で見る。○ 1 つは、そのコードの長さの分を書いて戻す
+        const text = lines.join('\n'), g = lines.slice(0, li).reduce((n, l) => n + l.length + 1, 0) + p;
+        const r = segRanges(text).find(r => r.start <= g && g < r.end);
+        if (r) {
+            s16 = segHas16(r.text);
+            none = shown.length > 1 ? (s16 ? '=' : '-') : textLengthDashes(r.text, segChords(text.slice(r.start, g)).length - 1, s16);
+        }
+    }
+    const repl = { none, accent: s16 ? '≧' : '>', strong: (s16 ? '≧' : '>') + '!', hold: '○' }[next];
     const value = line.slice(0, p) + repl + line.slice(p + 1 + (bang ? 1 : 0));
     // 印を付けたコードを選んでいる扱いにする (データで書き換えるときと同じく、止まっていれば再生位置もそのコードへ)
     selectChordElement(chordEl, !wavesurfer?.isPlaying());
@@ -13888,6 +13916,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
     $('btn-chordpro').addEventListener('click', exportChordPro);
+    $('btn-text-copy').addEventListener('click', exportChordPro);
     document.querySelectorAll('.cp-view').forEach(b => b.addEventListener('click', () => switchChordProView(b.dataset.view)));
         $('btn-mode-half').addEventListener('click', toggleHalfBeatMode);
         $('btn-mode-rhythm').addEventListener('click', toggleRhythmMode);
