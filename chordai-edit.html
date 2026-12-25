@@ -2517,7 +2517,7 @@ function renderSummary() {
     const keys = changes.length ? changes.map(c => shownKey(c.key)) : [shownKey(s.key)];
     const orig = changes.length ? changes.map(c => c.key) : [s.key];
     const pills = [
-        `🎵 ${escapeHtml(songInfo().title || baseName())}`,
+        `🎵 ${escapeHtml((!s.jazz && songInfo().title) || baseName())}`,
         `キー: ${escapeHtml(keys.join(' → '))}${state.transpose ? ` (原曲 ${escapeHtml(orig.join(' → '))})` : ''}`,
         `拍子: ${escapeHtml(s.meter || '4/4')}`,
         `テンポ: ${s.tempo} BPM`,
@@ -7456,7 +7456,7 @@ function renderLibrary() {
             m.has_lyrics ? '歌詞あり' : '',
         ].filter(Boolean).join(' ・ ');
         item.innerHTML = `<div class="lib-main" title="開く">
-                <div class="lib-title">${state.song?.job_id === m.id ? '▶ ' : ''}${escapeHtml((m.jazz && m.title) || m.song_title || m.title || '(無題)')}<span class="lib-artist">${m.artist ? escapeHtml(m.artist) : 'アーティスト不明'}</span></div>
+                <div class="lib-title">${state.song?.job_id === m.id ? '▶ ' : ''}${escapeHtml(m.song_title || m.title || '(無題)')}<span class="lib-artist">${m.artist ? escapeHtml(m.artist) : 'アーティスト不明'}${m.jazz ? ' ・ ジャズアレンジ' : ''}</span></div>
                 <div class="lib-sub">${escapeHtml(info)}</div>
             </div>
             <div class="lib-actions">
@@ -7551,7 +7551,7 @@ async function renameLibrarySong(m) {
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.detail || `サーバーエラー (${res.status})`);
         if (state.song?.job_id === m.id) {
-            state.song.library_title = data.title;
+            state.song.library_title = data.library_title;
             // 楽譜のタイトル (T:) も新しい名前にする
             const ed = $('abc-editor');
             ed.value = ed.value.replace(/^T:.*$/m, 'T: ' + data.title.replace(/\n/g, ' '));
