@@ -1897,6 +1897,7 @@ html[data-theme="hclight"] {color-scheme:light}
 #jazz-list .jazz-bar-choice label b { grid-column:3; font-size:.82rem; font-weight:500 }
 #jazz-list .jazz-bar-choice button { padding:.45rem; font-size:.8rem }
 #jazz-level, #jazz-depth { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px }
+#jazz-level [value=bar] { grid-column:1 / -1 }
 #jazz-depth { grid-template-columns:repeat(5,minmax(0,1fr)); margin-top:.6rem }
 #jazz-depth small { display:block; font-size:.72rem }
 #jazz-level button, #jazz-depth button { min-height:44px; padding:4px 0; font-size:clamp(12px,3.4vw,15px); touch-action:manipulation }
@@ -1930,13 +1931,14 @@ html[data-theme="hclight"] {color-scheme:light}
         <button class="tool-btn" value="bold">大胆</button>
         <button class="tool-btn" value="turn">裏コード</button>
         <button class="tool-btn" value="variation">変奏</button>
+        <button class="tool-btn" value="bar">ジャズバー</button>
     </div>
     <div id="jazz-depth" role="group" aria-label="アレンジの効き具合">
         <button class="tool-btn" value="3">1<small>ほどよく</small></button>
         <button class="tool-btn" value="4">2<small>しっかり</small></button>
         <button class="tool-btn" value="5">3<small>濃いめ</small></button>
-        <button class="tool-btn" value="6">4<small>ジャズバー</small></button>
-        <button class="tool-btn" value="7">5<small>ショー</small></button>
+        <button class="tool-btn" value="6">4<small>もっと濃く</small></button>
+        <button class="tool-btn" value="7">5<small>全開</small></button>
     </div>
     <div class="jr"><button class="tool-btn" id="jazz-import">コード譜を開く</button>
     <input hidden type="file" id="jazz-file" accept=".cho,.chopro,.chordpro,.pro,.txt"></div>
@@ -13101,7 +13103,9 @@ function jazzPlan(text, songKey='') {
 // 「2拍裏・4拍裏」への食い込みを型として加える。
 const jazzPop=['jpop','soul','city','turn'];
 // 効き具合は画面の 1〜5 を内部の 3〜7 で持つ（以前の 3〜5 で保存した譜面をそのまま読めるように）。
-// 3〜5 は小節ごとに経過和音と裏拍を足し、6・7 は曲全体で和音を選び直す。depth 1 は原曲の試聴、未指定は段階ができる前の譜面。
+// depth 1 は原曲の試聴、未指定は段階ができる前の譜面。
+// 組み立てでは 6・7 を「5（濃いめ）に up を1・2段足したもの」、ジャズバーを「シティで曲全体を選び直す 6 に up を0〜4段足したもの」として扱う。
+const jazzMode=(level,depth)=>level==='bar' ? ['city',6,Math.max(0,depth-3)] : depth>5 ? [level,5,depth-5] : [level,depth,0];
 const jazzGrooves=(level,depth)=>depth==null ? ['jpop','soul','city'].includes(level) : depth>1 && jazzPop.includes(level) || depth>3;
 const jazzMinor=q=>/^m(?!aj)/.test(q||'');
 
@@ -13222,8 +13226,8 @@ function jazzEnergy(song) {
 // 高い段階の和音選び。小節ごとに飾りを足すのではなく、歌とのぶつかり・ベースの流れ・
 // 解決先を点数にして、曲全体でいちばん筋の通る並びを選ぶ（動的計画法）。
 // セクションの頭と4小節ごとの頭は原曲の和音を守り、聴き慣れた曲だと分かる骨組みを残す。
-function jazzReharm(reads,level,depth,tonicOf,song) {
-    const top=depth>6, energy=song?.bars ? jazzEnergy(song) : [];
+function jazzReharm(reads,level,up,tonicOf,song) {
+    const energy=song?.bars ? jazzEnergy(song) : [];
     const palette=jazzPop.includes(level) ? level : 'jpop', cells=[];
     let section, local=0;
     reads.forEach((b,i)=>{
@@ -13246,9 +13250,9 @@ function jazzReharm(reads,level,depth,tonicOf,song) {
     const dominant=/^(7|9|13)/, sus=/sus/;
     const bias={jpop:{sd:-.09,dim:-.06},soul:{sub:-.05,sus:-.09,dom:-.04},city:{tri:-.07,plane:-.08},
         turn:{tri:-.13},bold:{ii:-.08,dom:-.06},variation:{modal:-.1}}[level];
-    // 4 は自然な置き換えを中心に、5 は借用和音・半音移動・裏コードを積極的に選ぶ。
-    const gain=top ? {sub:.14,sus:.12,sd:.34,modal:.56,plane:.46,tri:.36,dom:.2,dim:.26,ii:.28} :
-        {sub:.19,sus:.17,sd:.21,modal:.17,plane:.16,tri:.2,dom:.19,dim:.19,ii:.2};
+    // 段階が上がるほど、役割の同じ置き換えと解決する和音を増やす。借用和音と平行移動は増やさない。
+    const more=[1,1.15,1.3,1.45,1.9][up];
+    const gain={sub:.19*more,sus:.17*more,sd:.21*more,modal:.17,plane:.16,tri:.2*more,dom:.19*more,dim:.19*more,ii:.2*more};
     const used=cells.map(()=>new Set());
 
     function candidates(cell,n) {
@@ -13258,16 +13262,16 @@ function jazzReharm(reads,level,depth,tonicOf,song) {
             const rub=song ? jazzTension(song,name,pos,to,b.bar)+jazzRub(song,name,pos,to,b.bar) : 0;
             if (!orig && rub>.3) return;
             // 1番のAメロは控えめに始め、サビと2番以降で意外性を増やす。
-            const reward=orig ? 0 : gain[kind]*[.45,1,1.15][b.energy];
+            const reward=orig ? 0 : gain[kind]*[.45+.12*up,1,1.15][b.energy];
             out.push({name,orig,r:jazzPitch(m[1]),q:m[2],bass:jazzPitch(m[3]||m[1]),
                 cost:cost+1.5*rub-reward+(orig ? 0 : bias[kind]||0)+(used[n].has(name) && !orig ? .16 : 0)});
         };
         if (!row.root) return [{name:row.name,rest:true,orig:true,cost:0}];
-        jazzHeadNames(row,cell.next,tonic,palette,b.frozen ? 5 : depth).slice(0,4).forEach((name,k)=>add(name,k*.05,'orig'));
+        jazzHeadNames(row,cell.next,tonic,palette,b.frozen ? 5 : 6).slice(0,4).forEach((name,k)=>add(name,k*.05,'orig'));
         if (b.frozen || cell.head || n>=cells.length-2) return out;
         const {spell}=row, d=(row.r-tonic+12)%12, name=(step,q,bass)=>spell[(tonic+step)%12]+q+(bass==null?'':'/'+spell[(tonic+bass)%12]);
         const minor=jazzMinor(row.q), dom=dominant.test(row.q) || row.q==='' && (d===7 || d===4);
-        const extra=cell.phrase ? (top ? .1 : .2) : 0;
+        const extra=cell.phrase ? up>3 ? .05 : .2 : 0;
         const sharp4=jazzLead(name(7,''));
         // 役割が同じ和音への置き換えと、同主調からの借用。
         const swaps=!minor && !dom && d===0 ? [[name(9,'m11'),.1,'sub'],[name(4,'m7'),.1,'sub'],[name(0,'add9',4),.06,'sub'],[sharp4+'m7-5',.16,'sd'],[name(8,'M9'),.24,'modal']]
@@ -13307,7 +13311,7 @@ function jazzReharm(reads,level,depth,tonicOf,song) {
         else if (a.q==='m6') cost+=step===11 || step===7 || step===2 ? 0 : .2;
         return cost;
     }
-    const limit=top ? 4 : 2;
+    const limit=up>1 ? 3 : 2;
     return [0,1,2].map(()=>{
         // state: [候補][原曲から離れて何か所続いたか]
         let before=[];
@@ -13337,12 +13341,28 @@ function jazzReharm(reads,level,depth,tonicOf,song) {
             if (list.at(-1)?.name===name && !cell.b.frozen) return;
             list.push({...(cell.b.frozen ? old : {}),row:cell.row,name:rest ? cell.row.name : name,pos:cell.pos});
         });
-        return plan.map((changes,i)=>jazzPhrase(changes,plan,reads,i,level,depth,song));
+        return plan.map((changes,i)=>jazzPhrase(changes,plan,reads,i,level,up,song,tonicOf(i)));
     });
 }
 
 // 高い段階のリズム。4小節をひとまとまりの型にして、同じ食い込み方を繰り返す。
-function jazzPhrase(changes,plan,reads,i,level,depth,song) {
+// 和音が長く続く所の終わりに、次の和音へ導く和音を挟む。聴き取れないほど短くなる所には入れない。
+function jazzApproach(changes,goal,full,limit,level,tonic,spell,song,bar) {
+    const read=c=>{ const m=c.name.match(/^([A-G][#b]?)([^/]*)/); return m && {root:m[1],q:m[2],r:jazzPitch(m[1])}; };
+    const list=goal ? [...changes,{name:goal,pos:full}] : [...changes];
+    const long=(a,b)=>!bar || slotTime(bar,b/2)-slotTime(bar,a/2)>=.4;
+    for (let k=list.length-1;k>0 && changes.length<limit;k--) {
+        const from=list[k-1], to=list[k], gap=to.pos-from.pos, pos=to.pos-(gap>=8 ? 4 : 2);
+        const a=!from.rest && !from.hold && read(from), b=!to.rest && !to.locked && read(to);
+        if (!a || !b || gap<6 || !long(from.pos,pos) || !long(pos,to.pos)) continue;
+        const cost=name=>song ? jazzTension(song,name,pos,to.pos,bar)+jazzRub(song,name,pos,to.pos,bar) : 0;
+        const best=jazzPopPaths(level,a,b,tonic,spell,false).filter(p=>p.length===1).map(([name],rank)=>({name,r:read({name}).r,cost:cost(name)+rank*.05}))
+            .filter(c=>c.r!==a.r && c.r!==b.r && c.cost<.5).sort((x,y)=>x.cost-y.cost)[0];
+        if (best) changes.splice(k,0,{name:best.name,pos});
+    }
+}
+
+function jazzPhrase(changes,plan,reads,i,level,up,song,tonic) {
     const b=reads[i], marks=new Map(b.accents), {full,local,energy,compound}=b;
     changes=changes.map(c=>({...c}));
     if (b.frozen) return {changes,marks};
@@ -13356,13 +13376,18 @@ function jazzPhrase(changes,plan,reads,i,level,depth,song) {
             goal.name!==changes.at(-1).name && (!song || jazzTension(song,goal.name,14,16,b.bar)<.4))
             changes.push({name:goal.name,pos:14});
     }
+    // フレーズの終わりの小節から順に、導く和音を入れる小節を広げる。
+    if (up && !compound && (energy || up>2) && [bar%2,bar,1,1][up-1]) {
+        const goal=plan[i+1]?.[0];
+        jazzApproach(changes,goal && !next.frozen && !goal.rest && goal.pos===0 ? goal.name : null,full,[3,3,3,5][up-1],level,tonic,b.first.spell,song,b.bar);
+    }
     if (!marks.size && b.slots>=4) {
         const pattern=compound ? [[6],[],[6],[6,10]] : {
             jpop:[[8],[],[8],[8,12]],soul:[[6,12],[10],[6,12],[10]],city:[[10],[6,12],[10],[6,12]],
             bold:[[6],[10],[6],[10,12]],turn:[[10],[6],[10],[6,12]],variation:[[8],[6],[8],[10]]}[level];
         // Aメロは白玉で支え、サビは型を濃くする。区切りの前はそろえて決める。
-        const hits=!energy ? (bar===1 ? pattern[0].slice(0,1) : []) : ends && energy===2 && !compound ? [10,12] :
-            energy===2 && depth>6 ? [...pattern[bar],14] : pattern[bar];
+        const hits=!energy ? (bar===1 || up>1 && bar===3 ? pattern[0].slice(0,1) : []) : ends && energy===2 && !compound ? [10,12] :
+            energy===2 ? [...pattern[bar],...[[],[14],[4,14],[4,8,14],[4,8,12,14]][up]] : pattern[bar];
         for (const hit of hits)
             if (hit<full-1 && changes.every(c=>Math.abs(c.pos-hit)>=2)) marks.set(hit,ends && energy===2 && hit===12 ? 'strong' : 'accent');
     }
@@ -13371,7 +13396,8 @@ function jazzPhrase(changes,plan,reads,i,level,depth,song) {
 
 // コードの位置は16分単位で保持する。通常は偶数位置だけを使い、原譜の強い決めだけを固定する。
 const jazzUpper=['bold','variation'];
-function jazzRebar(rows,text,level,song,depth=3) {
+function jazzRebar(rows,text,mode,song,step=3) {
+    const [level,depth,up]=jazzMode(mode,step);
     const ranges=segRanges(text), meters=chordProSegMeters(text,song?.meter||'4/4');
     const grouped=ranges.map(r=>rows.filter(a=>a.at>=r.start && a.at<r.end));
     const result=[];
@@ -13429,14 +13455,14 @@ function jazzRebar(rows,text,level,song,depth=3) {
         if (!base.length) return;
         return {inside,first,last,bar,at:map[i],slots,full,fixed,accents,base,compound:slots%4!==0 && slots%3===0};
     });
-    const plans=depth>5 && jazzReharm(reads,level,depth,tonicOf,song);
+    const plans=depth>5 && jazzReharm(reads,level,up,tonicOf,song);
     ranges.forEach((seg,i)=>{
         if (!reads[i]) return;
         const {inside,first,last,bar,slots,full,fixed,accents,base,compound}=reads[i];
         const following=grouped[i+1]?.[0];
         const target=following?.root && following.section===first.section ? following : null;
         const tension=(name,from,to,within=bar)=>jazzTension(song,name,from,to,within);
-        const phrase=(i+Math.floor(i/4))%4;
+        const phrase=(i+Math.floor(i/4))%4, spell=first.spell;
         const popTension=(name,from,to,tonic,within=bar)=>tension(name,from,to,within)+jazzRub(song,name,from,to,within);
         function popName(a,next,tonic,within,from,to) {
             const names=jazzHeadNames(a,next,tonic,level,depth);
@@ -13454,6 +13480,18 @@ function jazzRebar(rows,text,level,song,depth=3) {
             const all=hits.concat(compound ? [] : depth===4 ? k===1 || k===2 ? [4,14] : [10] : depth>4 ? [4,10,14] : []);
             for (const hit of all)
                 if (hit<full-1 && hit>changes[0].pos && changes.every(c=>Math.abs(c.pos-hit)>=2)) marks.set(hit,'accent');
+        }
+        // 濃いめより上の段階: 小節の途中にも導く和音を挟み、フレーズの終わりを決めでそろえる。
+        function enrich(changes,phrase) {
+            if (!up || compound || up<2 && phrase%2===0) return;
+            const goal=target && jazzPitch(target.name)===target.r ? target.name : null;
+            jazzApproach(changes,goal,full,up>1 ? 5 : 4,jazzPop.includes(level) ? level : 'city',tonicOf(i),spell,song,bar);
+        }
+        function addMore(marks,changes,phrase) {
+            if (!up || compound || full!==16) return;
+            const free=hit=>changes.every(c=>Math.abs(c.pos-hit)>=2);
+            if (phrase===3 || up>1 && phrase===1) for (const hit of [10,12]) if (free(hit)) marks.set(hit,'strong');
+            if (up>1) for (const hit of [6,14]) if (free(hit) && !marks.has(hit)) marks.set(hit,'accent');
         }
         // J-POP 系: 役割に沿った色づけ → 経過和音 → 裏拍への食い込み → 刻み、の順に組む。
         function popOption(v) {
@@ -13494,11 +13532,11 @@ function jazzRebar(rows,text,level,song,depth=3) {
                     if (popTension(name,full-2,full,tonic)<.6) changes.push({name,pos:full-2});
                 }
             }
+            if (safe) enrich(changes,phrase);
             const marks=new Map(accents);
-            if (safe && !marks.size && slots>=4) addHits(marks,changes,k,phrase);
+            if (safe && !marks.size && slots>=4) { addHits(marks,changes,k,phrase); addMore(marks,changes,phrase); }
             return {changes,marks};
         }
-        const spell=first.spell;
         const options=[];
         for (let v=0;v<3;v++) {
             const pop=plans ? plans[v][i] : jazzPop.includes(level) && popOption(v);
@@ -13589,8 +13627,9 @@ function jazzRebar(rows,text,level,song,depth=3) {
                 tail.pos-base[0].pos>=6 && tail.pos%4===0 && tension(tail.name,tail.pos-2,tail.pos)<.2) tail.pos-=2;
 
             if (safe && (depth>4 || depth===4 && phrase%2)) pushMiddle(changes);
+            if (safe) enrich(changes,phrase);
             const marks=pop ? pop.marks : new Map(accents);
-            if (safe && depth>3 && !marks.size && slots>=4) addHits(marks,changes,level==='variation'?1:0,phrase);
+            if (safe && depth>3 && !marks.size && slots>=4) { addHits(marks,changes,level==='variation'?1:0,phrase); addMore(marks,changes,phrase); }
             else if (safe && !marks.size && slots>=4 && (changes.length<3 || phrase===2)) {
                 const hit=[[6,10,6,2],[10,6,2,10],[4,10,6,2]][style][phrase];
                 if (hit<full-1 && changes.every(c=>Math.abs(c.pos-hit)>=2) && hit>changes[0].pos)
@@ -13733,12 +13772,12 @@ function jazzVoicing(root,q,bass,low,previous,top,melody=[],open=false) {
 const jazzScales=[[/^7(-9|\+9|-13)$/,[0,1,3,4,8,10]],[/^9\+11$/,[0,2,4,6,7,9,10]],[/sus/,[0,2,5,7,9,10]],[/^(7|9|13)/,[0,2,4,7,9,10]],
     [/^dim7?$/,[0,2,3,5,6,8,9,11]],[/^m7-5$/,[0,3,5,6,8,10]],[/^mM7$/,[0,2,3,5,7,9,11]],[/^m/,[0,3,5,7,10]],[/^aug$/,[0,2,4,8,10]],[/./,[0,2,4,7,9]],[/^$/,[0,2,4,7,9]]];
 const jazzLicks=[[2,1,0,-1,0],[0,1,2,1,3],[3,2,0,1,0],[1,0,-1,0,2],[4,3,2,1,0,-1],[0,2,1,3,2,4]];
-function jazzLick(frame,head,index,intensity,rest,depth) {
+function jazzLick(frame,head,index,intensity,rest,up) {
     const {bar,from,to,root,q,i}=frame;
     const time=x=>slotTime(bar,(from+x)/2), len=to-from, finish=time(len), unit=(finish-time(0))/len;
     // 和音の頭を聴かせたあと、歌が休んでいる所だけを使う。
     const start=Math.max(rest[0]+.08,time(4)), end=Math.min(rest[1]-.12,finish-.04);
-    const line=jazzLicks[(i*5+index)%(depth>6 ? jazzLicks.length : 4)];
+    const line=jazzLicks[(i*5+index)%(up ? jazzLicks.length : 4)];
     const first=Math.ceil((start-time(0))/unit-.05), t=k=>time(first+k);
     if (first+line.length>len || t(line.length-1)>end) return [];
     const scale=jazzScales.find(([re])=>re.test(q))[1], notes=[], top=head.at(-1).n;
@@ -13749,15 +13788,21 @@ function jazzLick(frame,head,index,intensity,rest,depth) {
 }
 
 // 頭の和音のあとに、和音の刻み・低音の弾き直し・歌の切れ目の合いの手を足す。
-function jazzGroove(notes,head,frame,next,level,index,intensity,sings,depth=3,rest) {
+function jazzGroove(notes,head,frame,next,level,index,intensity,sings,depth=3,rest,up=0) {
     const {bar,i,from,to,marks,root,q,bass}=frame;
     const time=x=>slotTime(bar,(from+x)/2), len=to-from, finish=time(len);
     const [low,...hand]=head, soul=level==='soul', city=level==='city';
     const cut=(from,t)=>{ for (const a of from) a.end=Math.min(a.end,t-.03); };
     const lag=city ? .016 : soul ? .009 : 0;
     let sounding=hand;
-    const show=depth>5, lick=show && rest ? jazzLick(frame,head,index,intensity,rest,depth) : [];
-    const fill=!show && depth>2 && len>=8 && (depth>4 || (i+index)%2) && finish-time(len-4)>.4 && !sings(time(len-4)-.1,finish);
+    const show=depth>5, lick=rest && (show || up>1 || up && (i+index)%2) ? jazzLick(frame,head,index,intensity,rest,up) : [];
+    // 上の段階では、盛り上がる所のフレーズをオクターブ、さらに和音の音を挟んで弾く。
+    if (up>(show ? 2 : 1) && frame.energy===2) for (const a of [...lick]) {
+        lick.push({...a,n:a.n-12,v:a.v-7});
+        const mid=show && up>3 && [5,6,4,7,3].map(d=>a.n-d).find(n=>jazzChordTones(root,q,bass,true).includes(n%12));
+        if (mid) lick.push({...a,n:mid,v:a.v-10});
+    }
+    const fill=!show && !lick.length && depth>2 && len>=8 && (depth>4 || (i+index)%2) && finish-time(len-4)>.4 && !sings(time(len-4)-.1,finish);
     const hits=fill ? marks.filter(m=>m.pos<len-4) : lick.length ? marks.filter(m=>time(m.pos)<lick[0].t-.1) : marks;
     hits.forEach((m,j)=>{
         const t=time(m.pos)+lag, until=time(hits[j+1]?.pos??len);
@@ -13770,10 +13815,31 @@ function jazzGroove(notes,head,frame,next,level,index,intensity,sings,depth=3,re
         if (depth===5 && hand.length>2) for (const a of hand.slice(0,2))
             notes.push({t:time(m.pos-1)+lag,end:t-.02,n:a.n,v:Math.round(v-17)});
         notes.push(...sounding);
+        // 刻みの一打目に、上の音へ半音下から軽く引っかける。
+        if (show && up && !j && frame.energy===2) notes.push({t:t-.04,end:t+.01,n:hand.at(-1).n-1,v:Math.round(v-14)});
+        if (!show && up>1 && frame.energy===2 && m.kind==='strong' && hand.at(-1).n<=76) notes.push({...sounding.at(-1),n:hand.at(-1).n+12,v:Math.round(v-6)});
     });
     // 3拍目の低音。右手の裏拍と噛み合わせて拍を支える。
     let bassNote=low;
-    const walk=show ? frame.energy>0 : depth>3 || depth===3 && (soul || city);
+    // ジャズバーの上の段階では、低音が1拍ずつ和音の音を通って次の低音へ歩く。
+    const stroll=show && frame.energy>=[9,9,2,1,1][up] && from%4===0 && len>=8 && barGrid(bar.meter).slots===8;
+    if (stroll) {
+        const goal=next ? low.n+((next.bass-bass+18)%12)-6 : low.n, tones=[...jazzChordTones(root,q,bass,true),bass];
+        let at=low.n;
+        for (let x=4;x<len;x+=4) {
+            const t=time(x), end=x+4>=len, way=goal===low.n ? (x%8 ? 1 : -1) : Math.sign(goal-low.n);
+            let n=at+way*2;
+            if (end) n=goal+(at>goal ? 1 : -1);
+            else while (!tones.includes((n+120)%12)) n+=way;
+            if (n<31 || n>52) n+=n<31 ? 12 : -12;
+            if (n===at) n+=end ? -2*Math.sign(n-goal) : 12*(n<40 ? 1 : -1);
+            cut([bassNote],t);
+            bassNote={t,end:Math.min(finish,time(Math.min(len,x+4)))-.03,n,v:Math.round(intensity-(x%8 ? 9 : 5))};
+            notes.push(bassNote);
+            at=n;
+        }
+    }
+    const walk=!stroll && (show ? frame.energy>0 : depth>3 || depth===3 && (soul || city));
     if (walk && from===0 && len>=12 && barGrid(bar.meter).slots===8) {
         const t=time(8);
         cut([bassNote],t);
@@ -13787,6 +13853,13 @@ function jazzGroove(notes,head,frame,next,level,index,intensity,sings,depth=3,re
         cut([bassNote],t);
         notes.push({t,end:finish-.03,n:low.n+gap-Math.sign(gap),v:Math.round(intensity-20)});
     }
+    // 静かな所から盛り上がる所へ移る直前は、歌がなければ音階で駆け上がる。
+    const run=up>(show ? 2 : 1) && next && next.energy>frame.energy && len>=6 && !lick.length && !sings(time(len-3),finish-.05);
+    if (run) {
+        const scale=jazzScales.find(([re])=>re.test(q))[1], line=[];
+        for (let n=hand.at(-1).n+1;line.length<6 && n<=88;n++) if (scale.includes((n-root+120)%12)) line.push(n);
+        line.forEach((n,k)=>notes.push({t:time(len-3+k/2),end:time(len-2.5+k/2)-.008,n,v:Math.round(intensity-12+k*3)}));
+    }
     if (lick.length) {
         cut(sounding.filter(a=>lick.some(b=>b.n===a.n)),lick[0].t);
         notes.push(...lick);
@@ -13794,7 +13867,7 @@ function jazzGroove(notes,head,frame,next,level,index,intensity,sings,depth=3,re
     // 歌っていない所だけ、和音の音で短く応える。
     if (fill) {
         const t=time(len-4);
-        const top=sounding.at(-1).n, tones=[...jazzChordTones(root,q,bass,show)];
+        const top=sounding.at(-1).n, tones=[...jazzChordTones(root,q,bass,up>0)];
         const near=step=>{ let n=top+step; while (!tones.includes(n%12)) n+=step; return n; };
         const above=near(1), below=near(-1), line=[above,top,below];
         if (above<=88) {
@@ -13806,12 +13879,13 @@ function jazzGroove(notes,head,frame,next,level,index,intensity,sings,depth=3,re
     }
 }
 
-function performJazz(frames,song,level,depth) {
+function performJazz(frames,song,level,depth,up=0) {
     const voice=song.vocal_notes?.length?song.vocal_notes:(song.lyric_syllables||[]);
     const notes=[];
     let previous=[55,59,63,67], lastBass=40, head=[], tiedTo=null;
     const sings=(a,b)=>voice.some(([s,e])=>s<b && e>a);
-    const show=depth>5, energy=show ? jazzEnergy(song) : [];
+    const show=depth>5 || up>0, energy=show ? jazzEnergy(song) : [];
+    for (const frame of frames) frame.energy=energy[frame.i]??1;
     // 歌の休みのうち、フレーズが入る長さのものだけを使う。
     const rests=show && voice.length ? [...voice,[song.duration,song.duration]].map(([s],k)=>[k ? voice[k-1][1] : 0,s]).filter(([a,b])=>b-a>.7) : [];
     frames.forEach((frame,index)=>{
@@ -13837,7 +13911,6 @@ function performJazz(frames,song,level,depth) {
         previous=hand;
         lastBass=low;
         const keys=[low,...hand];
-        frame.energy=energy[i]??1;
         const intensity=(show ? [57,62,68][frame.energy] : 62)+5*arc+(strong?9:0)-(singing?4:0)-(keys.length-4)*1.6;
         const end=finish-Math.min(span*.09,hold || final ? .014 : .052);
         // 発音は必ず同じ時刻。自然な強弱と離鍵だけを声部ごとに変える。
@@ -13856,7 +13929,7 @@ function performJazz(frames,song,level,depth) {
         tiedTo=frame;
         if (pop) {
             if (!hold && !final) jazzGroove(notes,head,frame,frames[index+1],level,index,intensity,
-                voice.length ? sings : ()=>singing,depth,rests.find(([a,b])=>Math.min(b,finish)-Math.max(a,start)>.6));
+                voice.length ? sings : ()=>singing,depth,rests.find(([a,b])=>Math.min(b,finish)-Math.max(a,start)>.6),up);
             return;
         }
         // 短い和音・白玉・終止はそのまま響かせる。装飾は歌の空きに1音まで。
@@ -13947,9 +14020,10 @@ function jazzNotes(text, song, reference, level=song.jazz_level||song.jazz?.leve
                 hold:ch.mark==='hold',strong:ch.mark==='strong',accent:ch.accent});
         });
     });
-    const notes=performJazz(frames,song,level,depth);
+    const [style,step,up]=jazzMode(level,depth);
+    const notes=performJazz(frames,song,style,step,up);
     if (!notes.length) throw Error('演奏できるコードがありません');
-    return {notes,pedals:jazzPedals(frames,notes,level,depth),missing:[...missing],harmony,
+    return {notes,pedals:jazzPedals(frames,notes,style,step),missing:[...missing],harmony,
         heads:frames.filter(f=>f.keys).map(({name,keys,start,finish})=>({name,keys,start,finish}))};
 }
 
@@ -14251,7 +14325,10 @@ function setupJazz() {
         // 段階を分ける前に保存した選択は、標準の段階で引き継ぐ。
         const saved=choices.get(level+'/'+depth) ?? (depth===3 && level!=='turn' ? choices.get(level) : undefined);
         for (const button of $('jazz-level').querySelectorAll('button')) button.setAttribute('aria-pressed',String(button.value===level));
-        for (const button of $('jazz-depth').children) button.setAttribute('aria-pressed',String(+button.value===depth));
+        for (const button of $('jazz-depth').children) {
+            button.setAttribute('aria-pressed',String(+button.value===depth));
+            button.querySelector('small').textContent=(level==='bar' ? ['しっとり','ゆったり','深く','熱く','全開'] : ['ほどよく','しっかり','濃いめ','もっと濃く','全開'])[button.value-3];
+        }
         $('jazz-preview-mix').hidden=!(song && !window.EDIT_MODE && segRanges(source).length);
         $('jazz-preview-mix').querySelector('label').hidden=!(song?.jazz && song.stems?.vocals);
         $('jazz-preview-info').textContent=song && !window.EDIT_MODE && segRanges(source).length?(song.jazz && song.stems?.vocals?'歌＋ピアノ ・ 同じ位置から比較':'ピアノ試聴 ・ 原曲の拍に同期'):'簡易試聴 ・ 追加コードを含め等間隔';
@@ -14259,9 +14336,10 @@ function setupJazz() {
         list.replaceChildren();
         $('jazz-apply').textContent=song?.jazz?'この案を採用':'ジャズ譜として別に保存';
         $('jazz-source').textContent=song?.jazz?'元のコード譜から各案を作ります。採用するまで保存済みのジャズ譜は変わりません。':song?'元の曲は変更しません。別の譜面として保存します。':filename||'ChordPro 形式のファイルを開いてください。例 [C]歌詞[Am]…';
-        $('jazz-help').textContent=({jpop:'Ⅱ–Ⅴ、♯Ⅳm7-5、Ⅳm6、経過ディミニッシュを使う、歌に寄り添う王道のジャズバラードです。',soul:'Ⅴ7/Ⅳ・ⅣmM7・Ⅲ7/♭Ⅵなどのソウル進行を、2拍裏・4拍裏に食い込ませます。',city:'裏コード、7+9、和音の半音移動と、少し後ろに置いた歯切れのよい刻みを使います。',turn:'解決する属和音を裏コードに置き換え、半音で下りるベースを作ります。',bold:'主なベースを保ち、短い ii–V やサスコードから次の和音へ進みます。',variation:'6th・11thとバックドア進行で内声を動かします。'})[level]
-            +[' 経過和音と裏拍をほどよく使います。',' 経過和音と裏拍への食い込みを増やし、低音も動かします。',' 濃いテンションを優先し、和音・食い込み・合いの手を最も多く入れます。',
-                ' 歌とベースラインに合わせて和音を選び直し、Aメロは静かに、サビは厚く弾きます。',' 借用和音や半音で動く和音まで使って大胆に選び直し、歌の合間に長めのフレーズを入れます。'][depth-3]
+        $('jazz-help').textContent=({jpop:'Ⅱ–Ⅴ、♯Ⅳm7-5、Ⅳm6、経過ディミニッシュを使う、歌に寄り添う王道のジャズバラードです。',soul:'Ⅴ7/Ⅳ・ⅣmM7・Ⅲ7/♭Ⅵなどのソウル進行を、2拍裏・4拍裏に食い込ませます。',city:'裏コード、7+9、和音の半音移動と、少し後ろに置いた歯切れのよい刻みを使います。',turn:'解決する属和音を裏コードに置き換え、半音で下りるベースを作ります。',bold:'主なベースを保ち、短い ii–V やサスコードから次の和音へ進みます。',variation:'6th・11thとバックドア進行で内声を動かします。',bar:'歌とベースラインに合わせて曲全体の和音を選び直し、Aメロは静かに、サビは厚く弾きます。'})[level]
+            +(level==='bar' ? ['',' 次の和音へ導く和音を足し、サビの刻みと合間のフレーズを増やします。',' サビでベースが歩き、導く和音も増やします。',' 1番のAメロにも導く和音を足し、ベースが歩く所を広げ、合間のフレーズをオクターブで弾きます。',' 和音の置き換えと導く和音を最も多く使い、サビを厚い刻みで、合間のフレーズを和音ごと弾きます。'] :
+                [' 経過和音と裏拍をほどよく使います。',' 経過和音と裏拍への食い込みを増やし、低音も動かします。',' 濃いテンションを優先し、和音・食い込み・合いの手を多く入れます。',
+                ' 「濃いめ」のまま、小節の途中にも導く和音を挟み、サビを厚く、合いの手を長くします。',' さらに導く和音・決め・サビのオクターブを足し、盛り上がりへ駆け上がります。'])[depth-3]
             +(rows.some(a=>a.options)?'':' 小節線 [|] のある譜面ではリズムも組み直します。')
             +(rows.some(a=>!a.root)?' 未対応の記号は原文を残し、試聴では休みます。':'');
         $('jazz-apply').hidden=!song;
