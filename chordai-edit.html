@@ -7663,6 +7663,8 @@ async function openLibrarySong(id) {
         await loadSong(data, { reloadAudio: true });
         showToast(`「${baseName()}」を開きました`);
         switchTab('chords');
+        // ジャズアレンジの曲は、すぐ選び直せるように操作欄を開いておく
+        if (state.song?.job_id === id && state.song.jazz && !$('jazz').open) $('btn-jazz').click();
     } catch (e) {
         showToast('開けませんでした: ' + e.message, true);
     }
@@ -14852,9 +14854,11 @@ function setupJazz() {
     const mode=()=>level+'/'+depth+'/'+feel+'/'+tempo();
     // ファイルから開いた譜面には曲の情報がないので、書いてある BPM を使う。
     const bpm=()=>song && jazzBpm(song) || Number(source.match(/BPM\s*=\s*(\d+)/)?.[1]) || 0;
-    // 選んだテンポ（ノリごとに覚える）。触っていなければおすすめの速さ。もとの速さと、テンポが分からない譜面では 0。
-    const tempo=(kind=feel)=>kind && bpm() ? tempos[kind] || Math.round(bpm()*jazzRate(kind,bpm())) : 0;
-    const rate=()=>jazzRate(feel,bpm(),tempo());
+    // 選んだテンポ（ノリごとに覚える。0 はおすすめの速さ）。スイングの2つは元のテンポから、バラードはおすすめから始める。
+    // もとの速さと、テンポが分からない譜面では 0。
+    const best=kind=>Math.round(bpm()*jazzRate(kind,bpm()));
+    const tempo=(kind=feel)=>kind && bpm() ? (tempos[kind]??(kind==='ballad' ? 0 : Math.round(bpm()))) || best(kind) : 0;
+    const rate=(kind=feel)=>bpm() || kind==='ballad' ? jazzRate(kind,bpm(),tempo(kind)) : 1;
 
     // 種類とレベルから譜面を作る。保存した時の種類とレベルなら、手直しを含む保存済みの譜面をそのまま出す。
     function arranged() {
@@ -14890,7 +14894,7 @@ function setupJazz() {
         for (const button of $('jazz-depth').children)
             button.querySelector('small').textContent=(level==='bar' ? ['しっとり','ゆったり','深く','熱く','全開'] : ['ほどよく','しっかり','濃いめ','特濃','全開'])[button.value-3];
         for (const button of $('jazz-feel').children) {
-            button.querySelector('small').textContent=bpm() ? '♩='+(tempo(button.value) || Math.round(bpm())) : '×'+jazzRate(button.value,0);
+            button.querySelector('small').textContent=bpm() ? '♩='+(tempo(button.value) || Math.round(bpm())) : '×'+rate(button.value);
         }
         // 歌が不自然にならない範囲で選べるようにする。
         $('jazz-tempo').hidden=!tempo();
@@ -15015,7 +15019,7 @@ function setupJazz() {
             level={light:'jpop',rich:'jpop',swing:'bold',club:'bold',free:'variation'}[kind]||kind||'jpop';
             depth=Math.max(3,song.jazz_depth||3);
             feel=song.jazz_feel||'';
-            if (feel) tempos={[feel]:song.jazz_bpm};
+            if (feel) tempos={[feel]:song.jazz_bpm||0};
             saved=mode();
             source=song.jazz_source;
             if (!source) {
@@ -15087,7 +15091,7 @@ function setupJazz() {
         slider.setAttribute('aria-valuetext','テンポ '+slider.value);
         knob.style.setProperty('--turn',(slider.value-slider.min)/(slider.max-slider.min));
         $('jazz-bpm-same').setAttribute('aria-pressed',String(+slider.value===Math.round(bpm())));
-        $('jazz-bpm-auto').setAttribute('aria-pressed',String(!tempos[feel]));
+        $('jazz-bpm-auto').setAttribute('aria-pressed',String(+slider.value===best(feel)));
     };
     const pickTempo=value=>{ tempos[feel]=value; sound='after'; update(); };
     slider.oninput=showTempo;
@@ -15104,7 +15108,7 @@ function setupJazz() {
         };
     };
     $('jazz-bpm-same').onclick=()=>pickTempo(Math.round(bpm()));
-    $('jazz-bpm-auto').onclick=()=>pickTempo(undefined);
+    $('jazz-bpm-auto').onclick=()=>pickTempo(0);
     dialog.onclick=e=>{
         const button=e.target.closest('#jazz-level button, #jazz-depth button, #jazz-feel button, #jazz-sound button');
         if (!button || button.getAttribute('aria-pressed')==='true') return;
