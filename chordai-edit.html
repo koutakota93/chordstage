@@ -13025,6 +13025,16 @@ function jazzBarMap(song,segs,reference) {
     const base=chordProSegments(song.jazz_base || song.chordpro_base || chordProText());
     const map=base.length===bars.length && barMap(base,guide.length===segs.length?guide:segs);
     if (map && map.some(i=>i!=null)) {
+        // 同じコードが続き歌詞だけ移った区間では、文字列の一致より小節順を優先する。
+        const ref=guide.length===segs.length?guide:segs;
+        for (let i=0;i<map.length;) {
+            if (map[i]===i) { i++; continue; }
+            let j=i+1;
+            while (j<map.length && map[j]!==j) j++;
+            if (j<map.length && ref.slice(i,j).every((seg,k)=>segChords(seg).join(' ')===segChords(base[i+k]).join(' ')))
+                for (let k=i;k<j;k++) map[k]=k;
+            i=j;
+        }
         // 同じ長さの区間で照合できなかった小節は、前後の確定位置から補う。
         for (let i=0;i<map.length;i++) {
             if (map[i]!=null) continue;
@@ -13450,6 +13460,7 @@ function setupJazz() {
             $('kind-filter').querySelector('[data-kind=jazz]').click();
             $('completion-filter').querySelector('[data-mode=all]').click();
             await openLibrarySong(id);
+            if (document.activeElement===$('btn-jazz')) $('btn-jazz').blur();
             if (state.song?.job_id===id) showToast('ジャズアレンジに別譜を保存しました');
         } catch(e) {alert(e.message);}
         finally {button.disabled=false;}
