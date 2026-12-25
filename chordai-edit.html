@@ -13009,7 +13009,7 @@ function moveBarToLine(dir) {
 const jazzIntervals = {
     '': [0,4,7], m:[0,3,7], '6':[4,7,9], add9:[0,2,4,7],
     maj7:[4,7,11], M7:[4,7,11], maj9:[2,4,7,11],
-    m7:[3,7,10], m9:[2,3,7,10], '7':[4,7,10], '9':[2,4,7,10],
+    m7:[3,7,10], mM7:[3,7,11], m9:[2,3,7,10], '7':[4,7,10], '9':[2,4,7,10],
     '9#11':[2,4,6,10], '13':[2,4,9,10], '7b9':[1,4,7,10], sus4:[0,5,7], '7sus4':[5,7,10],
     aug:[0,4,8], 'm7-5':[0,3,6,10], m6:[3,7,9], sus2:[0,2,7], dim:[0,3,6], dim7:[0,3,6,9], m7b5:[0,3,6,10]
 };
@@ -13052,7 +13052,7 @@ function jazzPlan(text, level) {
         const dominant = q==='7' || (q==='' && (degree===7 || (fifth && !tonic && degree!==5 && (a.key || minorTarget))));
         if (dominant) {
             q = !rich ? '7' : minorTarget ? '7b9' : fifth ? '13' : '9';
-            if (['turn','swing','club',...jazzUpper].includes(level) && fifth && !a.bass && (a.q==='7' || degree===7)) {
+            if (['turn','swing','club'].includes(level) && fifth && !a.bass && (a.q==='7' || degree===7)) {
                 root=pitchesFlat[(a.r+6)%12];
                 q='9';
             }
@@ -13068,7 +13068,7 @@ function jazzPlan(text, level) {
     return rows;
 }
 
-// 上位3案は、コード位置を引き継がず小節の長さと次の着地点から組み直す。
+// コードの位置は16分単位で保持する。通常は偶数位置だけを使い、原譜の強い決めだけを固定する。
 const jazzUpper=['bold','variation','free'];
 function jazzRebar(rows,text,level,song) {
     const ranges=segRanges(text), meters=chordProSegMeters(text,song?.meter||'4/4');
@@ -13078,78 +13078,118 @@ function jazzRebar(rows,text,level,song) {
     let cursor=0;
     ranges.forEach((seg,i)=>{
         const inside=grouped[i], first=inside[0], last=inside.at(-1);
-        const slots=barGrid(meters[i]||'4/4').slots;
-        if (!first || slots<4 || inside.some(a=>!a.root) || /[{}]/.test(seg.text)) return;
+        const bar=song?.bars[map[i]];
+        const slots=barGrid(meters[i]||bar?.meter||'4/4').slots, full=slots*2;
+        const rest=a=>/^N\.?C\.?$/i.test(a.name);
+        if (!first || inside.some(a=>!a.root && !rest(a)) || inside.every(rest) || /[{}]/.test(seg.text)) return;
+        let parsed=parseInstrumentalSeg(seg.text,slots)||parseAnnotatedSeg(seg.text,slots);
+        if (!parsed) {
+            // 歌詞だけで長さが省略された小節では音源のコード時刻を優先。
+            parsed=inside.map((a,k)=>({slot:bar?.chords?.length===inside.length ?
+                chordPos16(bar,k) : Math.round(k*full/inside.length)}));
+        }
+        if (parsed.length!==inside.length) return;
+        const fixed=new Set();
+        const accents=new Map();
+        function mark(pos,kind) {
+            if (kind==='strong') fixed.add(pos);
+            if (pos%2===0 || kind==='strong') accents.set(pos,kind||'accent');
+        }
+        parsed.forEach(c=>{if (c.accent || c.mark) mark(c.slot,c.mark);});
+        for (const pos of parsed.accents||[]) mark(pos,parsed.accentKinds?.[pos]);
+
+        // 近い8分位置へ丸める。前後に余裕がないときは弱い経過音を省き、決めと休符を優先。
+        const base=[];
+        parsed.forEach((c,k)=>{
+            const a=inside[k], locked=fixed.has(c.slot);
+            const pos=locked ? c.slot : Math.min(full-2,Math.round(c.slot/2)*2);
+            const change={pos,name:a.next,locked,rest:rest(a),hold:c.mark==='hold'};
+            const prev=base.at(-1);
+            if (prev && prev.pos>=pos) {
+                if (prev.locked || prev.rest && !locked) return;
+                if (!locked && pos>=2 && pos-2>(base.at(-2)?.pos??-1)) prev.pos=pos-2;
+                else if (locked || change.rest) base.pop();
+                else return;
+            }
+            base.push(change);
+        });
+        if (!base.length) return;
         const following=grouped[i+1]?.[0];
         const target=following?.root && following.section===first.section ? following : null;
-        const minor=target && /^m(?!aj)/.test(target.q);
-        const dest=target && jazzPitch(target.next);
-        const chord=(step,q)=>pitchesFlat[(dest+step+12)%12]+q;
-        const ii=chord(2,minor?'m7b5':'m9'), V=chord(7,minor?'7b9':'13');
-        const sub=chord(1,'9#11'), passing=chord(-1,'dim7');
-        const full=slots*2;
+        // 追加・先取りは、その区間の歌が和音の構成音に収まる場合だけ。音程がなければ歌詞のない所を使う。
+        function fits(name,from,to) {
+            if (!bar || !song.vocal_notes?.length) return !segHasLyric(seg.text);
+            const m=name.match(/^([A-G][#b]?)([^/]+)/);
+            const intervals=m && jazzIntervals[m[2]];
+            if (!intervals) return false;
+            const start=slotTime(bar,from/2), end=slotTime(bar,to/2);
+            return song.vocal_notes.every(([s,e,n])=>{
+                if (Math.min(e,end)-Math.max(s,start)<.08) return true;
+                const d=(Math.round(n)+state.transpose-jazzPitch(m[1])+120)%12;
+                return d===0 || intervals.includes(d);
+            });
+        }
+        const phrase=(i+Math.floor(i/4))%4;
         const options=[];
         for (let v=0;v<3;v++) {
             const style=(jazzUpper.indexOf(level)+v)%3;
-            const phrase=(i+Math.floor(i/4))%4;
-            const anchor=first.next, tail=last.next;
-            let names, cuts;
-            if (!target) {
-                // 段落の終止と曲末では次のセクションを先取りしない。
-                names=[...new Set(inside.map(a=>a.next))].slice(0,3);
-                cuts=names.length===3?[5,10]:names.length===2?[[7],[10],[5]][style]:[];
-            } else if (style===0) {
-                // 中間の和音を裏拍へずらし、終わりに次の属和音を挟む。
-                names=[anchor,inside.length>1?tail:ii,phrase%2?sub:V];
-                cuts=phrase%2?[7,13]:[6,11];
-            } else if (style===1) {
-                // 半音進行、または短調の IV からのバックドア進行。
-                if (!minor && phrase%2===0) {
-                    names=[anchor,chord(5,'m9'),chord(10,'13')];
-                    cuts=[5,10];
-                } else {
-                    names=[anchor,inside.length>1?tail:ii,passing,target.next];
-                    cuts=[6,10,14];
+            const changes=base.map(c=>({...c}));
+            const tail=changes.at(-1);
+            const safe=!fixed.size && !changes.some(c=>c.rest || c.hold) && !accents.size;
+            const open=safe && target && !last.bass && !target.bass && last.r!==target.r && changes.length<=2;
+            if (open && full-tail.pos>=6) {
+                const minor=/^m(?!aj)/.test(target.q);
+                const root=target.r;
+                const V=pitchesFlat[(root+7)%12]+(minor?'7b9':'9');
+                const resolve=(root-last.r+12)%12===5;
+                const step=(root-last.r+12)%12===2;
+                let extra=null, pos=full-4;
+                if (style===0 && !resolve && (phrase===3 || last.r===(root+2)%12)) extra=V;
+                if (style===1) {
+                    const goal=grouped[i+1]?.[1] || grouped[i+2]?.[0];
+                    const toTonic=goal?.root && goal.section===first.section && (goal.r-root+12)%12===5;
+                    if (step) extra=pitchesFlat[(root+11)%12]+'dim7';
+                    else if (toTonic && /^(7|9|13)$/.test(target.q)) {
+                        // 次の属和音を動かさず、その手前の空いた1拍だけを ii にする。
+                        extra=pitchesFlat[(root+7)%12]+(/^m(?!aj)/.test(goal.q)?'m7b5':'m9');
+                    } else if (!resolve && phrase===2) extra=V;
                 }
-            } else if (phrase===1) {
-                // 細かい刻みを一度ほどき、終わりだけ次の和音を先取りする。
-                names=[anchor,target.next];
-                cuts=[13];
-            } else if (phrase===2) {
-                // 歌の多い所では低音を保って上声だけ動かす。間奏では半音下降でつなぐ。
-                if (segHasLyric(seg.text)) {
-                    names=[anchor,chord(2,minor?'m7b5':'m9')+'/'+(first.bass||first.root),V];
-                    cuts=[7,13];
-                } else {
-                    names=[anchor,chord(3,'m9'),ii,sub];
-                    cuts=[6,9,12];
+                if (style===2) {
+                    if (phrase===3 || (phrase===1 && resolve)) { pos=full-2; extra=target.next; }
+                    else if (phrase===0 && !resolve) extra=step?pitchesFlat[(root+11)%12]+'dim7':V;
                 }
-            } else {
-                // トーナリティーを一時的に移し、半音で着地する。
-                names=[anchor,chord(9,'7b9'),ii,sub,target.next];
-                cuts=phrase===3?[3,7,10,14]:[5,8,11,14];
+                if (extra && jazzPitch(extra)!==last.r && fits(extra,pos,full)) changes.push({name:extra,pos});
             }
-            const changes=[];
-            names.forEach((name,k)=>{
-                const pos=k ? Math.round(cuts[k-1]*full/16) : 0;
-                if (name===changes.at(-1)?.name || (k && (full-pos<2 || pos-changes.at(-1).pos<2))) return;
-                changes.push({name,pos});
-            });
-            const pattern=changes.map(({name,pos},k)=>{
-                const len=(changes[k+1]?.pos??full)-pos;
-                const rhythm=Array(len).fill('=');
-                rhythm[0]=!following && k===changes.length-1?'○':'≧';
-                if (len>=8 && following && style!==2) rhythm[style===0?6:3]='≧';
-                return '['+name+']['+rhythm.join('')+']';
+            // 元の切り替えは最大8分一つだけ先取り。明確なキメ・休符・分数コードは動かさない。
+            if (style===2 && phrase===2 && safe && changes.length===2 && base.length===2 && !last.bass &&
+                tail.pos-base[0].pos>=6 && tail.pos%4===0 && fits(tail.name,tail.pos-2,tail.pos)) tail.pos-=2;
+
+            const marks=new Map(accents);
+            if (safe && slots>=4) {
+                const hit=[[6,10,6,2],[10,6,2,10],[4,10,6,2]][style][phrase];
+                if (hit<full-1 && changes.every(c=>Math.abs(c.pos-hit)>=2) && hit>changes[0].pos)
+                    marks.set(hit,'accent');
+            }
+            const unit=[...fixed].some(p=>p%2)?1:2;
+            const spans=changes[0].pos>0?[{name:'',pos:0},...changes]:changes;
+            const pattern=spans.map(({name,pos},k)=>{
+                const end=spans[k+1]?.pos??full;
+                let rhythm='';
+                for (let p=pos;p<end;p+=unit) {
+                    const kind=marks.get(p);
+                    rhythm+=kind==='hold'?'○':kind?(unit===1?'≧':'>')+(kind==='strong'?'!':''):(unit===1?'=':'-');
+                }
+                return (name?'['+name+']':'')+'['+rhythm+']';
             }).join('');
             const replacement=pasteSegText(pattern,seg.text);
             const check=parseAnnotatedSeg(replacement,slots);
-            if (!check || check.length!==changes.length || check.some((x,k)=>x.slot!==changes[k].pos)) continue;
+            if (segLyric(replacement)!==segLyric(seg.text) || !check || check.length!==changes.length ||
+                check.some((x,k)=>x.slot!==changes[k].pos || x.slot%2 && !fixed.has(x.slot))) continue;
             if (!options.some(o=>o.pattern===pattern)) options.push({pattern,replacement});
         }
         if (!options.length) return;
         while (cursor<rows.length && rows[cursor].at<seg.start) result.push(rows[cursor++]);
-        result.push({...first,name:inside.map(a=>a.name).join(' → '),barNumber:i+1,previewStart:song?.bars[map[i]]?.start,options,segment:seg});
+        result.push({...first,name:inside.map(a=>a.name).join(' → '),barNumber:i+1,previewStart:bar?.start,options,segment:seg});
         cursor+=inside.length;
     });
     return result.concat(rows.slice(cursor));
@@ -13692,8 +13732,8 @@ function setupJazz() {
         list.replaceChildren();
         $('jazz-apply').textContent=song?.jazz?'この案を採用':'ジャズ譜として別に保存';
         $('jazz-source').textContent=song?.jazz?'元のコード譜から各案を作ります。採用するまで保存済みのジャズ譜は変わりません。':song?'元の曲は変更しません。別の譜面として保存します。':filename||'ChordPro 形式のファイルを開いてください。例 [C]歌詞[Am]…';
-        $('jazz-help').textContent=({light:'ベースを保ち、行き先に合わせて和音を少し広げます。',rich:'9度を加え、短調に向かうところでは ♭9 を使います。',swing:'長い和音に裏拍を加え、次の和音へ導くコードを挟みます。',club:'従来の「大胆」。余白のある小節に ii–V と裏拍を追加します。',bold:'裏拍にコードをずらし、属和音や裏コードを挟みます。',variation:'経過ディミニッシュやバックドア進行を使い、次の小節を先取りします。',free:'小節内の和音を組み直し、連続する代理コードと長い間を交互に使います。',turn:'解決する属和音の一部を裏コードに替えます。ベースも変わります。'})[level]
-            +(jazzUpper.includes(level)?(rows.some(a=>a.options)?' 「別案」で小節ごとに変更できます。':' 小節線 [|] のある譜面ではリズムも組み直します。'):'')
+        $('jazz-help').textContent=({light:'ベースを保ち、行き先に合わせて和音を少し広げます。',rich:'9度を加え、短調に向かうところでは ♭9 を使います。',swing:'長い和音に裏拍を加え、次の和音へ導くコードを挟みます。',club:'従来の「大胆」。余白のある小節に ii–V と裏拍を追加します。',bold:'原曲のベースと拍を軸に、余白に属和音を加えます。',variation:'全音上がる所に経過ディミニッシュ、解決前に ii–V を使います。',free:'歌に合う所で次の和音を8分だけ先取りします。'})[level]
+            +(jazzUpper.includes(level)?(rows.some(a=>a.options)?' 8分刻みが基本です。原譜の強い決めだけ16分を残します。':' 小節線 [|] のある譜面ではリズムも組み直します。'):'')
             +(rows.some(a=>!a.root)?' 未対応の記号は原文を残し、試聴では休みます。':'');
         $('jazz-apply').hidden=!song;
         rows.forEach((a,i)=>{
