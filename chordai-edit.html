@@ -1622,7 +1622,7 @@ html[data-theme="hclight"] {color-scheme:light}
                 <span class="row-label">ChordPro</span>
                 <button class="tool-btn cp-view active" data-view="rendered" title="コード譜の表示に戻ります。テキストで直していた位置のコードを選びます">表示</button>
                 <button class="tool-btn cp-view" data-view="text" title="ChordPro のテキストで直接直します。選んでいたコードの位置から始めます (小節を足す・消すときもここで書き換えます)">テキスト</button>
-                <button class="tool-btn easy-toggle" aria-pressed="false" title="テンションコードを「弾きやすい和音/ベース音」に読み替えます。光る鍵盤・ピアノの音・書き出し・ChordStageへの転送もこの和音になります (保存してある譜面は変わりません)">かんたん表記</button>
+                <button class="tool-btn easy-toggle" aria-pressed="false" title="テンションコードを「弾きやすい和音/ベース音」に読み替えます。押すたびに 響き（テンションの大事な音を残す）→ 基本（もとになる和音を残す）→ オフ と替わります。光る鍵盤・ピアノの音・書き出し・ChordStageへの転送もこの和音になります (保存してある譜面は変わりません)">かんたん表記</button>
                 <button class="tool-btn" id="btn-text-copy" title="テキストの内容を全部クリップボードにコピーします" hidden>📋 全部コピー</button>
                 <button class="tool-btn" id="btn-mode-half" title="半拍 (8分音符の裏) の切り替わりの自動補正を入れた結果と、入れていない結果を、タップで切り替えて見比べます。最初に結果を見て、よい方を選んで作業を始めてください">反拍補正: <b id="mode-half-label">あり</b></button>
                 <button class="tool-btn" id="btn-mode-rhythm" title="ドラムの音から自動で入れたリズムの指示 ({ci:…}) を出した結果と、出さない結果を、タップで切り替えて見比べます">リズム指示: <b id="mode-rhythm-label">あり</b></button>
@@ -1954,6 +1954,7 @@ body #tab-chords .side.jazz-open > #jazz[open] { display:block !important; posit
 #jazz #keys { position:sticky; left:auto; bottom:-1.2rem; width:auto; transform:none; margin-top:.6rem }
 .cp-easy { display:none; font-style:normal }
 .cp-easy::before { content:attr(data-easy) }
+.easy-basic .cp-easy::before { content:attr(data-basic) }
 .easy-chords .cp-name { display:none }
 .easy-chords .cp-easy { display:inline }
 .keys-toggle[aria-pressed=true], .easy-toggle[aria-pressed=true] { background:#17634f; color:white; border-color:#49d3aa }
@@ -1988,7 +1989,7 @@ body #tab-chords .side.jazz-open > #jazz[open] { display:block !important; posit
         <button class="tool-btn" value="chords">元コード</button>
         <button class="tool-btn" value="audio">原曲音源</button>
     </div>
-    <div class="jr"><button class="tool-btn" id="jazz-listen">▶ 再生</button><button class="tool-btn easy-toggle" aria-pressed="false" title="テンションコードを「弾きやすい和音/ベース音」に読み替えます。光る鍵盤・ピアノの音・書き出し・ChordStageへの転送もこの和音になります (保存してある譜面は変わりません)">かんたん表記</button><button class="tool-btn" id="jazz-apply"></button><button class="tool-btn" id="jazz-save">別名で保存 .cho</button><button class="tool-btn keys-toggle" id="jazz-keys" aria-pressed="false">🎹 鍵盤</button></div>
+    <div class="jr"><button class="tool-btn" id="jazz-listen">▶ 再生</button><button class="tool-btn easy-toggle" aria-pressed="false" title="テンションコードを「弾きやすい和音/ベース音」に読み替えます。押すたびに 響き（テンションの大事な音を残す）→ 基本（もとになる和音を残す）→ オフ と替わります。光る鍵盤・ピアノの音・書き出し・ChordStageへの転送もこの和音になります (保存してある譜面は変わりません)">かんたん表記</button><button class="tool-btn" id="jazz-apply"></button><button class="tool-btn" id="jazz-save">別名で保存 .cho</button><button class="tool-btn keys-toggle" id="jazz-keys" aria-pressed="false">🎹 鍵盤</button></div>
     <div class="jazz-mix" id="jazz-preview-mix"></div>
     <p id="jazz-help"></p>
     <button class="tool-btn" id="jazz-import">コード譜を開く</button><input hidden type="file" id="jazz-file" accept=".cho,.chopro,.chordpro,.pro,.txt">
@@ -13405,7 +13406,23 @@ const easyTops={M9:[2,4,'m7'],M13:[2,4,'m7'],m9:[2,3,'M7'],m11:[2,3,'M7'],m13:[2
 // 根音のままで足りるもの。ベースの指定がある和音も、上をこの形にして分数のまま読む。
 const easyPlain={add9:'',add11:'',madd9:'m',madd11:'m','7+9':'7','7-13':'aug','7+5':'aug'};
 const easyOver={M9:'M7',M13:'M7',m9:'m7',m11:'m7',m13:'m7','9':'7','13':'7','9+11':'7','7-9':'7','9sus4':'7sus4','11':'7sus4'};
-function easyChord(name) {
+// 「響き」では、もとになる和音の音を省いてでも、テンションの決め手の音が入る和音を乗せる。
+// 13・7+9・7-13 は四和音に収まらないので、同じ働きをする近い音（11度、♭9度）を1つ借りる。m11 は歌とぶつかりにくい形を選んだ。
+const easyColors={'13':[6,10,'M7'],'9+11':[6,10,'aug'],'7+9':[2,4,'dim7'],'7-13':[6,10,'m7-5'],m11:[3,5,'7sus4'],'69':[5,9,'7sus4'],M13:[5,9,'7sus4'],m13:[5,9,'m7-5']};
+let easyKind='color';
+function easyChord(name,kind=easyKind) {
+    return kind==='color' && easyColor(name) || easyBasic(name);
+}
+function easyColor(name) {
+    const m=name.match(/^([A-G][#b]?)([^/]*)(?:\/([A-G][#b]?))?$/), q=m && (jazzOldNames[m[2]]||m[2]);
+    if (/^m?add/.test(q)) return name;
+    const top=easyColors[q]||easyTops[q];
+    if (!top) return '';
+    const upper=jazzLead(m[1],top[0],top[1]), bass=m[3]||m[1];
+    // 上の和音の根音がベースと重なると別の和音に見えるので、「基本」の読み方にする。
+    return jazzPitch(upper)===jazzPitch(bass) ? '' : upper+top[2]+'/'+bass;
+}
+function easyBasic(name) {
     const m=name.match(/^([A-G][#b]?)([^/]*)(?:\/([A-G][#b]?))?$/);
     if (!m) return name;
     const [,root,kind,bass]=m, q=jazzOldNames[kind]||kind, plain=(bass && easyOver[q]) ?? easyPlain[q];
@@ -13417,8 +13434,8 @@ function easyChord(name) {
 }
 // 元のコード名は中に残し（編集や再生はこちらを読む）、見た目だけを入れ替える。
 function chordNameHtml(ch) {
-    const name=ch.replace(/[()]/g,''), easy=easyChord(name);
-    return easy===name ? escapeHtml(ch) : `<span class="cp-name">${escapeHtml(ch)}</span><i class="cp-easy" data-easy="${escapeHtml(ch.replace(name,easy))}"></i>`;
+    const name=ch.replace(/[()]/g,''), [color,basic]=['color','basic'].map(kind=>easyChord(name,kind));
+    return color===name && basic===name ? escapeHtml(ch) : `<span class="cp-name">${escapeHtml(ch)}</span><i class="cp-easy" data-easy="${escapeHtml(ch.replace(name,color))}" data-basic="${escapeHtml(ch.replace(name,basic))}"></i>`;
 }
 const easyOn=()=>document.body.classList.contains('easy-chords');
 // 使えるのはジャズアレンジ版だけ。jazzView.loose は、曲を保存しない所（ファイルから・編集版）でアレンジを開いている間。
@@ -13428,9 +13445,12 @@ function applyEasyChords() {
     for (const button of document.querySelectorAll('.easy-toggle')) {
         button.hidden=!usable;
         button.setAttribute('aria-pressed',String(on));
+        button.textContent=!on ? 'かんたん表記' : easyKind==='color' ? 'かんたん・響き' : 'かんたん・基本';
     }
-    if (on===easyOn()) return;
-    document.body.classList.toggle('easy-chords',on);
+    const body=document.body.classList, basic=on && easyKind==='basic';
+    if (on===easyOn() && basic===body.contains('easy-basic')) return;
+    body.toggle('easy-chords',on);
+    body.toggle('easy-basic',basic);
     keysView.heads=null;
     requestAnimationFrame(updateStickyOffsets);
 }
@@ -13446,15 +13466,21 @@ function chordProForOutput(text) {
 const easySuffix=()=>easyOn() ? '（かんたん表記）' : '';
 function setupEasyChords() {
     for (const button of document.querySelectorAll('.easy-toggle')) button.onclick=()=>{
-        easyWanted=!easyOn();
+        // オフ → 響き → 基本 → オフ
+        easyWanted=!easyOn() || easyKind==='color';
+        easyKind=easyOn() && easyWanted ? 'basic' : 'color';
         applyEasyChords();
-        try { localStorage.setItem('chordai.easyChords',easyWanted ? '1' : ''); } catch {}
+        try { localStorage.setItem('chordai.easyChords',easyWanted ? easyKind : ''); } catch {}
         // 光る鍵盤と鳴っている音も、その場で切り替える。
         if (!state.song || !wavesurfer) return;
         showKeys(wavesurfer.getCurrentTime());
         if (jazzTake() && (stemPlayer.jazz || jazzJob)) loadJazz(wavesurfer.isPlaying() || !!jazzJob?.play);
     };
-    try { easyWanted=!!localStorage.getItem('chordai.easyChords'); } catch {}
+    try {
+        const saved=localStorage.getItem('chordai.easyChords');
+        easyWanted=!!saved;
+        if (saved==='basic') easyKind='basic';
+    } catch {}
     applyEasyChords();
 }
 
@@ -14430,7 +14456,7 @@ let jazzJob=null;
 const jazzTakes=new Map();
 async function loadJazz(play) {
     const song=state.song, take=jazzTake(), shift=state.transpose, feel=take.feel??song.jazz_feel??'';
-    const key=[shift,take.level,take.depth,take.text,feel,easyOn()].join('\n');
+    const key=[shift,take.level,take.depth,take.text,feel,easyOn() ? easyKind : ''].join('\n');
     if (jazzJob?.key===key) { jazzJob.play ||= play; jazzLabels(); return; }
     if (stemPlayer.jazz?.key===key) {
         jazzJob=null;
