@@ -1622,7 +1622,7 @@ html[data-theme="hclight"] {color-scheme:light}
                 <span class="row-label">ChordPro</span>
                 <button class="tool-btn cp-view active" data-view="rendered" title="コード譜の表示に戻ります。テキストで直していた位置のコードを選びます">表示</button>
                 <button class="tool-btn cp-view" data-view="text" title="ChordPro のテキストで直接直します。選んでいたコードの位置から始めます (小節を足す・消すときもここで書き換えます)">テキスト</button>
-                <button class="tool-btn easy-toggle" aria-pressed="false" title="テンションコードを「弾きやすい和音/ベース音」に読み替えて表示します (表示だけで、譜面の中身と音は変わりません)">かんたん表記</button>
+                <button class="tool-btn easy-toggle" aria-pressed="false" title="テンションコードを「弾きやすい和音/ベース音」に読み替えます。光る鍵盤・ピアノの音・書き出し・ChordStageへの転送もこの和音になります (保存してある譜面は変わりません)">かんたん表記</button>
                 <button class="tool-btn" id="btn-text-copy" title="テキストの内容を全部クリップボードにコピーします" hidden>📋 全部コピー</button>
                 <button class="tool-btn" id="btn-mode-half" title="半拍 (8分音符の裏) の切り替わりの自動補正を入れた結果と、入れていない結果を、タップで切り替えて見比べます。最初に結果を見て、よい方を選んで作業を始めてください">反拍補正: <b id="mode-half-label">あり</b></button>
                 <button class="tool-btn" id="btn-mode-rhythm" title="ドラムの音から自動で入れたリズムの指示 ({ci:…}) を出した結果と、出さない結果を、タップで切り替えて見比べます">リズム指示: <b id="mode-rhythm-label">あり</b></button>
@@ -1979,7 +1979,7 @@ body #tab-chords .side.jazz-open > #jazz[open] { display:block !important; posit
         <button class="tool-btn" value="chords">元コード</button>
         <button class="tool-btn" value="audio">原曲音源</button>
     </div>
-    <div class="jr"><button class="tool-btn" id="jazz-listen">▶ 再生</button><button class="tool-btn easy-toggle" aria-pressed="false" title="テンションコードを「弾きやすい和音/ベース音」に読み替えて表示します (表示だけで、譜面の中身と音は変わりません)">かんたん表記</button><button class="tool-btn" id="jazz-apply"></button><button class="tool-btn" id="jazz-save">別名で保存 .cho</button><button class="tool-btn keys-toggle" id="jazz-keys" aria-pressed="false">🎹 鍵盤</button></div>
+    <div class="jr"><button class="tool-btn" id="jazz-listen">▶ 再生</button><button class="tool-btn easy-toggle" aria-pressed="false" title="テンションコードを「弾きやすい和音/ベース音」に読み替えます。光る鍵盤・ピアノの音・書き出し・ChordStageへの転送もこの和音になります (保存してある譜面は変わりません)">かんたん表記</button><button class="tool-btn" id="jazz-apply"></button><button class="tool-btn" id="jazz-save">別名で保存 .cho</button><button class="tool-btn keys-toggle" id="jazz-keys" aria-pressed="false">🎹 鍵盤</button></div>
     <div class="jazz-mix" id="jazz-preview-mix"></div>
     <p id="jazz-help"></p>
     <button class="tool-btn" id="jazz-import">コード譜を開く</button><input hidden type="file" id="jazz-file" accept=".cho,.chopro,.chordpro,.pro,.txt">
@@ -4626,8 +4626,8 @@ function writtenTimes(text) {
 
 function exportChordPro() {
     if (!state.song) return;
-    copyText(chordProOutput()).then(
-        () => showToast('ChordPro形式でクリップボードにコピーしました！'),
+    copyText(chordProForOutput(chordProOutput())).then(
+        () => showToast('ChordPro形式でクリップボードにコピーしました！' + easySuffix()),
         () => showToast('コピーに失敗しました。', true)
     );
 }
@@ -4648,8 +4648,8 @@ async function copyText(text) {
 
 function downloadChordPro() {
     if (!state.song) return;
-    downloadBlob(new Blob([chordProOutput()], { type: 'text/plain' }), baseName() + '.cho');
-    showToast('.cho ファイルをダウンロードしました');
+    downloadBlob(new Blob([chordProForOutput(chordProOutput())], { type: 'text/plain' }), baseName() + easySuffix() + '.cho');
+    showToast('.cho ファイルをダウンロードしました' + easySuffix());
 }
 
 // ---------------------------------------------------------------------------
@@ -13284,6 +13284,17 @@ function chordNameHtml(ch) {
     const name=ch.replace(/[()]/g,''), easy=easyChord(name);
     return easy===name ? escapeHtml(ch) : `<span class="cp-name">${escapeHtml(ch)}</span><i class="cp-easy" data-easy="${escapeHtml(ch.replace(name,easy))}"></i>`;
 }
+const easyOn=()=>document.body.classList.contains('easy-chords');
+// 書き出し・コピー・ChordStageへの転送で使う譜面。かんたん表記のときは読み替えた別の譜面にする（元の譜面と取り違えないよう題名に付ける）。
+function chordProForOutput(text) {
+    if (!easyOn()) return text;
+    return text.replace(/^\s*#[^\n]*|\{[^{}\n]*\}|\[([^\]\n]*)\]/gm,(all,ch)=>{
+        if (ch==null) return all.replace(/^(\{(?:title|t):\s*)([^}]*[^}\s])\s*\}$/i,'$1$2（かんたん表記）}');
+        const name=ch.replace(/[()]/g,'').trim();
+        return RHY_OR_BAR.test(ch) || !name ? all : '['+ch.replace(name,easyChord(name))+']';
+    });
+}
+const easySuffix=()=>easyOn() ? '（かんたん表記）' : '';
 function setupEasyChords() {
     const buttons=document.querySelectorAll('.easy-toggle');
     function set(on) {
@@ -13291,8 +13302,13 @@ function setupEasyChords() {
         for (const button of buttons) button.setAttribute('aria-pressed',String(on));
         try { localStorage.setItem('chordai.easyChords',on ? '1' : ''); } catch {}
         requestAnimationFrame(updateStickyOffsets);
+        // 光る鍵盤と鳴っている音も、その場で切り替える。
+        keysView.heads=null;
+        if (!state.song || !wavesurfer) return;
+        showKeys(wavesurfer.getCurrentTime());
+        if (jazzTake() && (stemPlayer.jazz || jazzJob)) loadJazz(wavesurfer.isPlaying() || !!jazzJob?.play);
     }
-    for (const button of buttons) button.onclick=()=>set(!document.body.classList.contains('easy-chords'));
+    for (const button of buttons) button.onclick=()=>set(!easyOn());
     let saved='';
     try { saved=localStorage.getItem('chordai.easyChords'); } catch {}
     set(!!saved);
@@ -13856,7 +13872,7 @@ function jazzLick(frame,head,index,intensity,rest,up,tied) {
     const first=Math.ceil((start-time(0))/unit-.05), t=k=>time(first+k);
     if (first+line.length>len || t(line.length-1)>end) return [];
     const scale=jazzScales.find(([re])=>re.test(q))[1], notes=[], top=head.at(-1).n;
-    for (let n=top-9;n<=Math.min(91,top+19);n++) if (scale.includes((n-root+120)%12)) notes.push(n);
+    for (let n=top-9;n<=Math.min(91,top+19);n++) if (frame.only ? frame.only.has(n%12) : scale.includes((n-root+120)%12)) notes.push(n);
     // 和音をつないだまま弾くときは、押さえている音より上だけを動く。
     const base=notes.findIndex(n=>n>=top)+(tied ? 1-Math.min(...line) : 0);
     return line.map((step,k)=>({t:t(k)+(k%2 ? .012 : 0),end:k===line.length-1 ? Math.min(finish-.04,t(k)+unit*4) : t(k+1)-.012,
@@ -13893,7 +13909,7 @@ function jazzGroove(notes,head,frame,next,level,index,intensity,sings,depth=3,re
             notes.push({t:time(m.pos-1)+lag,end:t-.02,n:a.n,v:Math.round(v-17)});
         notes.push(...sounding);
         // 刻みの一打目に、上の音へ半音下から軽く引っかける。
-        if (show && up && !j && frame.energy===2) notes.push({t:t-.04,end:t+.01,n:hand.at(-1).n-1,v:Math.round(v-14)});
+        if (show && up && !j && frame.energy===2 && !frame.only) notes.push({t:t-.04,end:t+.01,n:hand.at(-1).n-1,v:Math.round(v-14)});
         if (!show && up>1 && frame.energy===2 && m.kind==='strong' && hand.at(-1).n<=76) notes.push({...sounding.at(-1),n:hand.at(-1).n+12,v:Math.round(v-6)});
     });
     // 3拍目の低音。右手の裏拍と噛み合わせて拍を支える。
@@ -13904,7 +13920,7 @@ function jazzGroove(notes,head,frame,next,level,index,intensity,sings,depth=3,re
         const goal=next ? low.n+((next.bass-bass+18)%12)-6 : low.n, tones=[...jazzChordTones(root,q,bass,true),bass];
         let at=low.n;
         for (let x=4;x<len;x+=4) {
-            const t=time(x), end=x+4>=len, way=goal===low.n ? (x%8 ? 1 : -1) : Math.sign(goal-low.n);
+            const t=time(x), end=x+4>=len && !frame.only, way=goal===low.n ? (x%8 ? 1 : -1) : Math.sign(goal-low.n);
             let n=at+way*2;
             if (end) n=goal+(at>goal ? 1 : -1);
             else while (!tones.includes((n+120)%12)) n+=way;
@@ -13925,7 +13941,7 @@ function jazzGroove(notes,head,frame,next,level,index,intensity,sings,depth=3,re
     }
     // 次の低音へ半音で寄せる弱い一打。
     const gap=next ? ((next.bass-bass+18)%12)-6 : 0;
-    if (walk && len>=6 && Math.abs(gap)>2 && (depth>3 || (i+index)%2===0)) {
+    if (walk && !frame.only && len>=6 && Math.abs(gap)>2 && (depth>3 || (i+index)%2===0)) {
         const t=time(len-(city?1:2))+lag;
         cut([bassNote],t);
         notes.push({t,end:finish-.03,n:low.n+gap-Math.sign(gap),v:Math.round(intensity-20)});
@@ -13934,7 +13950,7 @@ function jazzGroove(notes,head,frame,next,level,index,intensity,sings,depth=3,re
     const run=up>(show ? 2 : 1) && next && next.energy>frame.energy && len>=6 && !lick.length && !sings(time(len-3),finish-.05);
     if (run) {
         const scale=jazzScales.find(([re])=>re.test(q))[1], line=[];
-        for (let n=hand.at(-1).n+1;line.length<6 && n<=88;n++) if (scale.includes((n-root+120)%12)) line.push(n);
+        for (let n=hand.at(-1).n+1;line.length<6 && n<=88;n++) if (frame.only ? frame.only.has(n%12) : scale.includes((n-root+120)%12)) line.push(n);
         line.forEach((n,k)=>notes.push({t:time(len-3+k/2),end:time(len-2.5+k/2)-.008,n,v:Math.round(intensity-12+k*3)}));
     }
     if (lick.length) {
@@ -13953,7 +13969,7 @@ function jazzGroove(notes,head,frame,next,level,index,intensity,sings,depth=3,re
         if (above<=88) {
             if (!tied) cut(sounding.filter(a=>a.n===top || a.n===below),t);
             // シティは和音の上の音へ半音下から引っかける。
-            if (city) notes.push({t:t-.04,end:t+.01,n:above-1,v:Math.round(intensity-22)});
+            if (city && !frame.only) notes.push({t:t-.04,end:t+.01,n:above-1,v:Math.round(intensity-22)});
             line.forEach((n,k)=>notes.push({t:time(len-4+k),end:k===2?finish-.05:time(len-3+k)-.01,n,v:Math.round(intensity-11-k*2)}));
         }
     }
@@ -14083,7 +14099,7 @@ function jazzPedals(frames,notes,level,depth) {
 function jazzNotes(text, song, reference, level=song.jazz_level||song.jazz?.level, depth=song.jazz_depth) {
     const segs=chordProSegments(text);
     if (!segs.length || !song.bars.length) throw Error('演奏できる小節がありません');
-    const frames=[], missing=new Set(), harmony=[];
+    const frames=[], missing=new Set(), harmony=[], easy=easyOn();
     let last='';
     jazzTimeline(song,segs,reference).forEach(({seg,bar,i})=>{
         const {slots}=barGrid(bar.meter);
@@ -14100,13 +14116,15 @@ function jazzNotes(text, song, reference, level=song.jazz_level||song.jazz?.leve
         parsed.forEach((ch,k)=>{
             const name=last=ch.name||last;
             if (!name || /^N\.?C\.?$/i.test(name)) return;
-            const m=name.replace(/[()]/g,'').match(/^([A-G][#b]?)([^/]*)(?:\/([A-G][#b]?))?$/);
+            const plain=name.replace(/[()]/g,''), m=(easy ? easyChord(plain) : plain).match(/^([A-G][#b]?)([^/]*)(?:\/([A-G][#b]?))?$/);
             if (!m || !Object.hasOwn(jazzIntervals,m[2])) {missing.add(name); return;}
             const [,root,q,bass]=m;
             const from=ch.slot, to=parsed[k+1]?.slot??slots*2;
             const marks=(parsed.accents||[]).filter(s=>s>from && s<to)
                 .map(s=>({pos:s-from,kind:parsed.accentKinds?.[s]}));
-            frames.push({name,bar,i,root:jazzPitch(root),bass:jazzPitch(bass||root),q,from,to,marks,
+            // かんたん表記では、飾りの音も書いてある和音の音だけにする。
+            const only=easy && new Set([bass||root,root].map(jazzPitch).concat(jazzChordTones(jazzPitch(root),q)));
+            frames.push({name,bar,i,root:jazzPitch(root),bass:jazzPitch(bass||root),q,from,to,marks,only,
                 hold:ch.mark==='hold',strong:ch.mark==='strong',accent:ch.accent});
         });
     });
@@ -14238,7 +14256,7 @@ let jazzJob=null;
 const jazzTakes=new Map();
 async function loadJazz(play) {
     const song=state.song, take=jazzTake(), shift=state.transpose;
-    const key=[shift,take.level,take.depth,take.text].join('\n');
+    const key=[shift,take.level,take.depth,take.text,easyOn()].join('\n');
     if (jazzJob?.key===key) { jazzJob.play ||= play; jazzLabels(); return; }
     if (stemPlayer.jazz?.key===key) {
         jazzJob=null;
@@ -14296,7 +14314,7 @@ async function loadJazz(play) {
 function saveJazzMidi() {
     try {
         const {notes,missing,pedals}=jazzNotes(chordProOutput(),state.song);
-        downloadBlob(jazzMidi(notes,pedals),baseName()+'-piano.mid');
+        downloadBlob(jazzMidi(notes,pedals),baseName()+'-piano'+easySuffix()+'.mid');
         if (missing.length) showToast('休符にしたコード '+missing.join('、'));
     } catch(e) { showToast(e.message,true); }
 }
@@ -14455,7 +14473,8 @@ function setupJazz() {
         let i=n<queue.length ? n : 0, previous=[55,60,64,67], ringing=false;
         // 小節線をまたいで同じコードが続く間は、最初の一打をそのまま伸ばす。
         const bars=[...root.querySelectorAll('.cp-bar')], follows=(a,b)=>!!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-        const joins=k=>k>0 && k<queue.length && queue[k].textContent===queue[k-1].textContent && bars.some(b=>follows(queue[k-1],b) && follows(b,queue[k]));
+        const read=el=>{ const name=el.textContent.replace(/[()]/g,''); return easyOn() ? easyChord(name) : name; };
+        const joins=k=>k>0 && k<queue.length && read(queue[k])===read(queue[k-1]) && bars.some(b=>follows(queue[k-1],b) && follows(b,queue[k]));
         function play() {
             document.querySelectorAll('.jazz-now').forEach(el=>el.classList.remove('jazz-now','playing'));
             if (i>=queue.length) { at=0; return stop(); }
@@ -14463,7 +14482,7 @@ function setupJazz() {
             el.classList.add('jazz-now','playing');
             const box=song ? scrollHost('tab-chords') : sheet, a=el.getBoundingClientRect(), b=box.getBoundingClientRect();
             if (a.top<b.top+40 || a.bottom>b.bottom-20) box.scrollBy({top:a.top-b.top-b.height/3,behavior:'smooth'});
-            const parts=name.match(/^([A-G][#b]?)([^/]*)(?:\/(.*))?$/);
+            const parts=read(el).match(/^([A-G][#b]?)([^/]*)(?:\/(.*))?$/);
             const tie=ringing && joins(at);
             let hold=0;
             while (joins(at+hold+1)) hold++;
@@ -14629,7 +14648,7 @@ function setupJazz() {
         if (e.key==='Escape') { e.preventDefault(); closeJazz(); }
     },true);
     new ResizeObserver(()=>document.documentElement.style.setProperty('--jazz-h',(side.classList.contains('jazz-open') ? side.offsetHeight : 0)+'px')).observe(dialog);
-    $('jazz-save').onclick=()=>downloadBlob(new Blob([arranged()],{type:'text/plain'}),(song?baseName():filename.replace(/\.[^.]*$/,''))+'-jazz.cho');
+    $('jazz-save').onclick=()=>downloadBlob(new Blob([chordProForOutput(arranged())],{type:'text/plain'}),(song?baseName():filename.replace(/\.[^.]*$/,''))+'-jazz'+easySuffix()+'.cho');
     $('jazz-apply').onclick=async()=>{
         if (!song || song!==state.song || chordProOutput()!==opened) return alert('曲が変わりました。開き直してください。');
         const button=$('jazz-apply'), current=song, text=arranged();
@@ -15715,12 +15734,12 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     $('accidental-select').addEventListener('change', updateTranspose);
     $('btn-send-stage').addEventListener('click', () => {
-        const raw = state.song && chordProOutput();
+        const raw = state.song && chordProForOutput(chordProOutput());
         if (!raw || !raw.trim()) return showToast('送るコード譜がありません', true);
         // ChordStage の取り込み用フラグメント。譜面を HTTP リクエストに含めない。
         const url = new URL('https://koutakota93.github.io/chordstage/');
         const params = new URLSearchParams({ import: raw });
-        if (!/^\s*\{(?:title|t):\s*[^}\s]/im.test(raw)) params.set('title', baseName());
+        if (!/^\s*\{(?:title|t):\s*[^}\s]/im.test(raw)) params.set('title', baseName() + easySuffix());
         url.hash = params.toString();
         if (/ChordAIApp\//.test(navigator.userAgent)) {
             if (/ChordAIApp\/1\.0(?:\s|$)/.test(navigator.userAgent)) {
