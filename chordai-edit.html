@@ -686,28 +686,28 @@ html[data-theme="hclight"] {color-scheme:light}
            下の帯 (波形の下に再生ボタン。重ねない)。画面の幅に合わせて組み直す ---------- */
         body.tablet { --side-w: clamp(270px, 30vw, 390px); display: grid; grid-template-columns: minmax(0, 1fr) var(--side-w);
             grid-template-rows: auto minmax(0, 1fr) auto; height: 100vh; height: 100dvh; overflow: hidden; -webkit-tap-highlight-color: transparent; }
-        body.tablet > header { grid-column: 1; grid-row: 1; display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.8rem;
+        :where(html:not(.m3)) body.tablet > header { grid-column: 1; grid-row: 1; display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.8rem;
             padding: 0.4rem 0.7rem; border-bottom: 1px solid var(--c-border); border-right: none; min-width: 0; }
-        body.tablet > header > div:first-child { flex-direction: row; flex-wrap: wrap; align-items: center !important; gap: 0.5rem !important; min-width: 0; }
-        body.tablet > header h1 { font-size: 1.2rem; margin: 0; white-space: nowrap; }
-        body.tablet > header h1 + div, body.tablet .summary { display: none !important; }
-        body.tablet > header .transpose-box { flex-wrap: nowrap; padding: 0.25rem 0.5rem !important; gap: 0.4rem; }
-        body.tablet > header .transpose-box select { min-height: 38px; font-size: 0.9rem; max-width: 11rem; }
-        body.tablet .header-tools .tool-btn, body.tablet .header-tools .icon-btn { padding: 0.3rem 0.6rem; font-size: 0.88rem; white-space: nowrap; }
-        body.tablet .header-tools { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; margin-left: auto; }
-        body.tablet .tabs { grid-column: 2; grid-row: 1; display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 0.3rem;
+        :where(html:not(.m3)) body.tablet > header > div:first-child { flex-direction: row; flex-wrap: wrap; align-items: center !important; gap: 0.5rem !important; min-width: 0; }
+        :where(html:not(.m3)) body.tablet > header h1 { font-size: 1.2rem; margin: 0; white-space: nowrap; }
+        :where(html:not(.m3)) body.tablet > header h1 + div, :where(html:not(.m3)) body.tablet .summary { display: none !important; }
+        :where(html:not(.m3)) body.tablet > header .transpose-box { flex-wrap: nowrap; padding: 0.25rem 0.5rem !important; gap: 0.4rem; }
+        :where(html:not(.m3)) body.tablet > header .transpose-box select { min-height: 38px; font-size: 0.9rem; max-width: 11rem; }
+        :where(html:not(.m3)) body.tablet .header-tools .tool-btn, :where(html:not(.m3)) body.tablet .header-tools .icon-btn { padding: 0.3rem 0.6rem; font-size: 0.88rem; white-space: nowrap; }
+        :where(html:not(.m3)) body.tablet .header-tools { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; margin-left: auto; }
+        :where(html:not(.m3)) body.tablet .tabs { grid-column: 2; grid-row: 1; display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 0.3rem;
             padding: 0.4rem; border-left: 1px solid var(--c-border); border-bottom: 1px solid var(--c-border); border-right: none; background: var(--c-header); overflow: visible; }
-        body.tablet .tab-btn { flex: 1 1 auto; min-width: 0; padding: 0.5rem 0.25rem; font-size: clamp(0.78rem, 1.5vw, 0.95rem); text-align: center; white-space: nowrap;
+        :where(html:not(.m3)) body.tablet .tab-btn { flex: 1 1 auto; min-width: 0; padding: 0.5rem 0.25rem; font-size: clamp(0.78rem, 1.5vw, 0.95rem); text-align: center; white-space: nowrap;
             overflow: hidden; text-overflow: ellipsis; border: 1px solid var(--c-border); border-left: 1px solid var(--c-border); border-radius: 8px; }
-        body.tablet .tab-btn.active { background: var(--c-accdd); border-color: var(--c-acc); }
-        body.tablet .tab-btn .tab-sub { display: none; }
-        body.tablet .tab-btn.tab-right { margin-left: 0 !important; }
+        :where(html:not(.m3)) body.tablet .tab-btn.active { background: var(--c-accdd); border-color: var(--c-acc); }
+        :where(html:not(.m3)) body.tablet .tab-btn .tab-sub { display: none; }
+        :where(html:not(.m3)) body.tablet .tab-btn.tab-right { margin-left: 0 !important; }
         body.tablet .tab-content.active { grid-column: 1 / -1; grid-row: 2; overflow-y: auto; min-height: 0; }
         body.tablet .tab-content.split-view.active { display: contents; }
         body.tablet .split-view .main { grid-column: 1; grid-row: 2; overflow-y: auto; min-height: 0; padding: 0.6rem 0.8rem; }
         body.tablet .split-view .side { grid-column: 2; grid-row: 2; overflow-y: auto; min-height: 0; padding: 0.5rem; background: var(--c-deep);
             border-left: 1px solid var(--c-border); border-right: none; display: flex; flex-direction: column; }
-        body.tablet #tab-chords .side > :not(#touch-panel) { display: none !important; }
+        body.tablet #tab-chords .side > :not(#touch-panel, #m3-side) { display: none !important; }
         body.tablet .toast-stack { right: 8px; left: auto; transform: none; width: calc(var(--side-w, 360px) - 16px); max-width: 60vw; top: 70px; bottom: auto; flex-direction: column-reverse; justify-content: flex-end; align-items: stretch; }  /* 通知は右上 (操作パネルの上の空いた所) に出す: 元に戻すなどのボタンに被らない */
         body.tablet .cp-rendered { font-size: 1.12em; }
         body.tablet .cp-chord { padding: 0.1rem 0.25rem; }
@@ -716,39 +716,39 @@ html[data-theme="hclight"] {color-scheme:light}
         body.tablet .icon-btn, body.tablet .tool-btn { min-height: 40px; }
         /* 下の帯: 波形 (セクションの印つき) を上に置き、その下に再生ボタンを並べる */
         body.tablet > footer { grid-column: 1 / -1; grid-row: 3; height: auto; min-height: 0; padding: 0.3rem 0.7rem 0.5rem; justify-content: flex-start; gap: 0.35rem; }
-        body.tablet #waveform { position: relative; margin-top: 0; opacity: 0.85; }
-        body.tablet #sec-markers { height: 60px; }  /* 位置と幅は波形に合わせて JS で決める (placeSectionMarkers) */
-        body.tablet .player-controls { margin: 0; flex-wrap: wrap; justify-content: flex-start; gap: 0.4rem 0.8rem; }
-        body.tablet .nav-group { flex-wrap: wrap; gap: 0.35rem; }
-        body.tablet .player-controls .tool-btn, body.tablet .play-btn { min-height: 46px; padding: 0.4rem 0.8rem; font-size: 0.95rem; white-space: nowrap; }
-        body.tablet .speed-box, body.tablet .latency { white-space: nowrap; font-size: 0.9rem; }
-        body.tablet .speed-box select, body.tablet .latency select { min-height: 42px; font-size: 0.95rem; }
-        body.tablet .stems-control { flex-wrap: nowrap; gap: 0.6rem; }
-        body.tablet .stems-control > span:first-child { display: none; }
-        body.tablet .stems-control label { white-space: nowrap; font-size: 0.9rem; gap: 0.3rem; }
-        body.tablet .stems-control input[type=range] { width: clamp(70px, 9vw, 130px); }
-        body.tablet #time { margin-left: auto; white-space: nowrap; }
+        :where(html:not(.m3)) body.tablet #waveform { position: relative; margin-top: 0; opacity: 0.85; }
+        :where(html:not(.m3)) body.tablet #sec-markers { height: 60px; }  /* 位置と幅は波形に合わせて JS で決める (placeSectionMarkers) */
+        :where(html:not(.m3)) body.tablet .player-controls { margin: 0; flex-wrap: wrap; justify-content: flex-start; gap: 0.4rem 0.8rem; }
+        :where(html:not(.m3)) body.tablet .nav-group { flex-wrap: wrap; gap: 0.35rem; }
+        :where(html:not(.m3)) body.tablet .player-controls .tool-btn, :where(html:not(.m3)) body.tablet .play-btn { min-height: 46px; padding: 0.4rem 0.8rem; font-size: 0.95rem; white-space: nowrap; }
+        :where(html:not(.m3)) body.tablet .speed-box, :where(html:not(.m3)) body.tablet .latency { white-space: nowrap; font-size: 0.9rem; }
+        :where(html:not(.m3)) body.tablet .speed-box select, :where(html:not(.m3)) body.tablet .latency select { min-height: 42px; font-size: 0.95rem; }
+        :where(html:not(.m3)) body.tablet .stems-control { flex-wrap: nowrap; gap: 0.6rem; }
+        :where(html:not(.m3)) body.tablet .stems-control > span:first-child { display: none; }
+        :where(html:not(.m3)) body.tablet .stems-control label { white-space: nowrap; font-size: 0.9rem; gap: 0.3rem; }
+        :where(html:not(.m3)) body.tablet .stems-control input[type=range] { width: clamp(70px, 9vw, 130px); }
+        :where(html:not(.m3)) body.tablet #time { margin-left: auto; white-space: nowrap; }
         /* 幅の狭い画面 (折りたたみスマホを閉じた・縦向き): 上から 曲の操作 → タブ → 内容 → 操作ボタン → 再生 の順に縦に並べる */
         @media (max-width: 760px) {
             body.tablet { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto auto; }
-            body.tablet > header { grid-column: 1; grid-row: 1; }
-            body.tablet .tabs { grid-column: 1; grid-row: 2; border-left: none; }
+            :where(html:not(.m3)) body.tablet > header { grid-column: 1; grid-row: 1; }
+            :where(html:not(.m3)) body.tablet .tabs { grid-column: 1; grid-row: 2; border-left: none; }
             body.tablet .tab-content.active { grid-column: 1; grid-row: 3; }
             body.tablet .split-view .main { grid-column: 1; grid-row: 3; }
             body.tablet .split-view .side { grid-column: 1; grid-row: 4; max-height: 38vh; border-left: none; border-top: 1px solid var(--c-border); }
             body.tablet > footer { grid-row: 5; }
-            body.tablet .latency { display: none; }
+            :where(html:not(.m3)) body.tablet .latency { display: none; }
             body.tablet .split-view .side { max-height: 30dvh; padding: 0.35rem; }
-            body.tablet #waveform { height: 56px; overflow: hidden; }
-            body.tablet .tab-btn { padding: 0.35rem 0.25rem; }
+            :where(html:not(.m3)) body.tablet #waveform { height: 56px; overflow: hidden; }
+            :where(html:not(.m3)) body.tablet .tab-btn { padding: 0.35rem 0.25rem; }
             body.tablet:has(#tab-chords.active) #ft-pad { grid-template-columns: repeat(3, 54px); grid-auto-rows: 44px; }
             body.tablet #touch-panel { gap: 0.35rem; }
             body.tablet #touch-panel .tp-tabs button { min-height: 38px; }
             body.tablet #touch-panel .tp-page { gap: 0.3rem; }
             body.tablet #touch-panel .tp-common button { min-height: var(--tp-bh, 44px); }
-            body.tablet > header .transpose-box > span:first-child { display: none; }
-            body.tablet .header-tools .save-status { display: none; }
-            body.tablet .player-controls .tool-btn, body.tablet .play-btn { min-height: 42px; padding: 0.3rem 0.6rem; }
+            :where(html:not(.m3)) body.tablet > header .transpose-box > span:first-child { display: none; }
+            :where(html:not(.m3)) body.tablet .header-tools .save-status { display: none; }
+            :where(html:not(.m3)) body.tablet .player-controls .tool-btn, :where(html:not(.m3)) body.tablet .play-btn { min-height: 42px; padding: 0.3rem 0.6rem; }
         }
         /* 解析の画面 (タブレット): 再生バーの下は「再生」「曲頭」「区切る」だけ */
         /* コード譜の編集中 (横長の画面): 再生バーは左の作業画面の下だけにして、右の操作パネルを画面の下までのばす */
@@ -1310,17 +1310,8 @@ html:not(.m3) .m3-only { display:none !important }
 .m3 body > header :is(.icon-btn,select), .m3 body > footer :is(.tool-btn,.play-btn,select), .m3 .library-head :is(.tool-btn,select,input), .m3 .studio-panel :is(.tool-btn,.url-input), .m3 #sheet-view-controls :is(.tool-btn,select) { min-height:44px; box-sizing:border-box }
 .m3 body > header .icon-btn { min-width:44px }
 .m3 select { border-radius:8px }
-.m3 .cp-chord { font-size:.875rem }
-.m3 .cp-line { padding-bottom:.75rem }
 
-/* コード譜: 広いときは 2 行 (8 小節) を 1 段に並べる。文は変えない */
-.m3 .cp-2col { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:16px }
-.m3 .cp-2col[hidden] { display:none }
-.m3 .cp-2col > * { grid-column:1 / -1; min-width:0 }
-.m3 .cp-2col > .cp-line:not(.cp-wide):not(:has(.cp-line-edit)) { grid-column:auto }
-.m3 .cp-2col > .cp-key { justify-self:start }
-.m3 .cp-measure > .cp-line { grid-column:auto !important; flex-wrap:nowrap }
-.m3 .cp-measure > .cp-line > * { flex-shrink:0 }
+/* コード譜: 譜面そのもの (行の分け方・文字・間隔) は以前と同じ。上の帯だけ変える */
 .m3 .cp-head { background:var(--c-solid,var(--c-deep2)); padding-block:8px; gap:8px }
 .m3 #tab-chords .main { padding-top:0 }
 .m3 .cp-preview { padding-top:0; border-top:0; border-top-left-radius:0 !important; border-top-right-radius:0 !important }
@@ -1367,7 +1358,7 @@ html:not(.m3) .m3-only { display:none !important }
 .m3 #sound-pop .stems-control input { width:200px; accent-color:var(--c-acc) }
 .m3 #sound-pop .latency { justify-content:space-between; font-size:.875rem }
 /* 鳴らす音源がないときは再生欄を出さない (波形の幅を保つため、消さずにたたむ) */
-.m3 body:has(#play-pause:disabled) > footer { height:0; padding-block:0; border:0; overflow:hidden; visibility:hidden }
+.m3 body:not(.tablet:has(#tab-chords.active)):has(#play-pause:disabled) > footer { height:0; padding-block:0; border:0; overflow:hidden; visibility:hidden }
 /* 解析の前に区切るときは、波形を幅いっぱいにして名前も出す */
 .m3 body:has(#pre-section-slot:not([hidden])) > footer { flex-wrap:wrap }
 .m3 body:has(#pre-section-slot:not([hidden])) #waveform { order:0; flex-basis:100% }
@@ -1416,7 +1407,7 @@ html:not(.m3) .m3-only { display:none !important }
 
 /* 上の欄と画面の切り替え */
 .m3 body:not(:has(#tab-chords.active, #tab-sheet.active)) > header .transpose-box { display:none !important }
-.m3 .tab-no, .m3 .tab-btn .tab-sub, .m3 .transpose-label, .m3 body > header h1 + div { display:none }
+.m3 .tab-no, .m3 .tab-old, .m3 .tab-btn .tab-sub, .m3 .transpose-label, .m3 body > header h1 + div { display:none }
 .m3 #btn-undo .lbl, .m3 #btn-redo .lbl { display:none }
 .m3 .tab-btn { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; position:relative; border:0; font-size:.75rem; font-weight:600 }
 .m3 .tab-btn::before { content:''; width:56px; height:32px; border-radius:16px; background:currentColor; -webkit-mask:var(--ic) center/24px no-repeat; mask:var(--ic) center/24px no-repeat }
@@ -1432,7 +1423,7 @@ html:not(.m3) .m3-only { display:none !important }
 .m3 .tab-btn[data-tab=library] { --ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01'/%3E%3C/svg%3E") }
 
 @media (min-width:1100px) {
-    .m3 body { --rail:80px; grid-template-columns:var(--rail) 360px minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) auto }
+    .m3 body { --rail:80px; --m3-side:328px; grid-template-columns:var(--rail) var(--m3-side) minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) auto }
     .m3 body > header { grid-column:2 / -1; grid-row:1; flex-direction:row; flex-wrap:nowrap; align-items:center; gap:16px; padding:8px 24px; border-right:0; border-bottom:1px solid var(--c-border) }
     .m3 body > header > div:first-child { display:contents !important }
     .m3 body > header h1 { font-size:.875rem !important; color:var(--c-m1) }
@@ -1447,12 +1438,12 @@ html:not(.m3) .m3-only { display:none !important }
     .m3 .tabs { grid-column:1; grid-row:1 / 3; flex-direction:column; flex-wrap:nowrap; gap:12px; padding:16px 0; border-bottom:0; border-right:1px solid var(--c-border) }
     .m3 .tab-btn { flex:0 0 auto; width:100%; min-height:64px; padding:4px 0; font-size:.75rem; --pill-top:4px }
     .m3 .split-view .side { grid-column:2; grid-row:2; padding:16px 16px 16px 24px }
-    .m3 .split-view .main { grid-column:3; grid-row:2; padding:16px 24px }
+    .m3 .split-view .main { grid-column:3; grid-row:2; padding:16px 12px }
     .m3 #tab-chords .main { padding-top:0 }
     .m3 .tab-content:not(.split-view).active { grid-column:2 / -1; grid-row:2; padding:16px 24px }
     .m3 body > footer { grid-row:3 }
-    .m3 body .toast-stack { left:calc(var(--rail) + 16px); width:328px }
-    .m3 body:not(.tablet) > #keys { left:calc((100vw + var(--rail) + 360px) / 2); width:min(620px,calc(96vw - var(--rail) - 360px)) }
+    .m3 body:not(.tablet) .toast-stack { left:calc(var(--rail) + 16px); width:calc(var(--m3-side) - 24px) }
+    .m3 body:not(.tablet) > #keys { left:calc((100vw + var(--rail) + var(--m3-side)) / 2); width:min(620px,calc(96vw - var(--rail) - var(--m3-side))) }
     /* 編集版 (ChordStage の中): 画面はコード譜だけなので、左端の切り替えは出さない */
     .m3 body.edit-mode { --rail:0px }
     .m3 body.edit-mode .tabs { display:none }
@@ -1491,6 +1482,57 @@ html:not(.m3) .m3-only { display:none !important }
     .m3 .lib-item { flex-direction:row; align-items:center; min-height:64px }
     .m3 .lib-meta > span:not(.lib-badge):not(:nth-last-child(4)) { display:none }
     .m3 .lib-item.unfinished { flex-wrap:wrap; padding-block:8px }
+}
+/* タブレット: 配置はパソコン版に合わせる。右の操作パネル (#touch-panel) と左下の再生・矢印 (#ft-pad) は、大きさも位置も以前のまま */
+.m3 body.tablet #tab-chords #m3-side { order:-1; flex:1 1 0; min-height:0; margin:0; padding:4px 0 8px; box-sizing:border-box; display:flex; flex-direction:column; container-type:size; overflow:hidden }
+.m3 body.tablet #m3-side > :not(#m3-nav-title, #m3-nav) { display:none }
+.m3 body.tablet .toast.hint { background:var(--c-solid,var(--c-panel)) }
+.m3 body.tablet #m3-nav-title { padding-left:12px }
+.m3 body.tablet #m3-nav { flex:1; min-height:0; max-height:none }
+.m3 body.tablet.tp-side #touch-panel { flex:0 1 auto }
+@container (max-height:119px) { .m3 body.tablet #m3-nav-title, .m3 body.tablet #m3-nav { display:none } }
+.m3 body.tablet:has(#tab-chords.active) > footer { padding:.3rem .7rem .5rem }
+.m3 body.tablet:has(#tab-chords.active) .player-controls { display:flex; margin:0; align-items:center; justify-content:flex-start; gap:8px }
+.m3 body.tablet:has(#tab-chords.active) .nav-group { flex:0 0 auto }
+.m3 body.tablet:has(#tab-chords.active) .nav-group > .keys-toggle, .m3 body.tablet:has(#tab-chords.active) .player-controls > #btn-sound { display:inline-flex !important; align-items:center }
+.m3 body.tablet:has(#tab-chords.active) .player-controls > #time { order:3; margin-left:auto }
+.m3 body.tablet:has(#tab-chords.active) .player-controls > #sound-pop.open { display:grid !important }
+.m3 body.tablet:has(#tab-chords.active) .sec-marker span { display:block }
+.m3 body.tablet:has(#tab-studio.active) #nav-start { display:inline-flex; align-items:center }
+.m3 body.tablet:has(#tab-studio.active) #btn-sound { display:none }
+@media (min-width:1100px) {
+    /* 左端の切り替えの分だけ譜面が狭くなって行が折り返さないよう、周りの余白を詰める */
+    .m3 body.tablet:not(.edit-mode) { --rail:64px }
+    .m3 body.tablet { grid-template-columns:var(--rail) minmax(0,1fr) var(--side-w) }
+    .m3 body.tablet #tab-chords .main { padding:0 }
+    .m3 body.tablet .cp-preview { border:0; border-radius:0 !important; padding-inline:8px }
+    .m3 body.tablet .split-view .main { grid-column:2 }
+    .m3 body.tablet .split-view .side { grid-column:3 }
+    .m3 body.tablet:has(#tab-chords.active) > footer { grid-column:1 / 3 }
+    /* 五線譜の操作欄は、パソコン版と同じ左側 */
+    .m3 body.tablet:has(#tab-sheet.active) { grid-template-columns:var(--rail) var(--m3-side) minmax(0,1fr) }
+    .m3 body.tablet #tab-sheet .main { grid-column:3 }
+    .m3 body.tablet #tab-sheet .side { grid-column:2; border-left:0; border-right:1px solid var(--c-border) }
+    .m3 body.tablet > #keys { left:calc((100vw + var(--rail) - var(--side-w)) / 2); width:min(620px,calc(96vw - var(--rail) - var(--side-w))) }
+    .m3 body.tablet:has(#tab-sheet.active) > #keys { left:calc((100vw + var(--rail) + var(--m3-side)) / 2) }
+}
+@media (max-width:1099px) {
+    .m3 body.tablet > header { display:flex; flex-direction:row; flex-wrap:wrap; align-items:center; grid-column:1; grid-row:1; min-width:0; border-right:0; border-bottom:1px solid var(--c-border) }
+    .m3 body.tablet > header > div:first-child { display:contents !important }
+    .m3 body.tablet > header h1, .m3 body.tablet > header .pitch-play, .m3 body.tablet > header .summary .pill:nth-child(n+2), .m3 body.tablet #btn-new-song .lbl { display:none !important }
+    .m3 body.tablet > header .summary { flex:1 1 120px; min-width:0; overflow:hidden }
+    .m3 body.tablet > header .summary .pill { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:1rem; font-weight:600; background:none; padding:0 }
+    .m3 body.tablet > header .header-tools { order:1; display:flex; align-items:center; gap:4px; margin:0 }
+    .m3 body.tablet > header .transpose-box { order:2; gap:8px !important; padding:0 !important; border:0 !important; background:none !important }
+    .m3 body.tablet .tabs { grid-column:2; grid-row:1; display:flex; align-items:center; gap:0; padding:0 4px; border-left:1px solid var(--c-border); border-bottom:1px solid var(--c-border) }
+    .m3 body.tablet .tab-btn { flex:1 1 auto; min-width:0; min-height:56px; padding:4px 0; white-space:nowrap; --pill-top:4px }
+    .m3 body.tablet.edit-mode .tabs { display:none }
+    .m3 body.tablet.edit-mode > header { grid-column:1 / -1 }
+}
+@media (min-width:761px) { .m3 body.tablet:has(#tab-chords.active) > footer { grid-template-rows:60px 46px } }
+@media (max-width:760px) {
+    .m3 body.tablet #tab-chords #m3-side { display:none !important }
+    .m3 body.tablet .tabs { grid-column:1; grid-row:2; border-left:0 }
 }
 </style>
 <!-- M3-LAYOUT-END -->
@@ -3866,7 +3908,6 @@ function renderChordProPreview() {
     $('cp-rendered').innerHTML = chordProHtml(text);
     $('cp-rendered').querySelectorAll('.cp-section').forEach(el => { el.title = 'クリックで、セクションの名前・区切りの位置を直せます'; });
     numberBarLines();
-    fitSheetColumns();
     cpShownTimes = null;
     cpContTimes = null;
     cpPlayingK = -1;
@@ -3899,7 +3940,6 @@ function renderChordProPreview() {
     }, 400);
     markChordFlags();
     markPushCandidates();
-    fitSheetColumns();  // ? ≠ の印で幅が変わった行
     if (state.lyricSend) $('cp-rendered').querySelector(`.cp-chord[data-k="${state.lyricSend.k}"]`)?.classList.add('lyric-src');
     $('cp-send-note').hidden = !state.lyricSend;
     updateStickyOffsets();
@@ -6986,18 +7026,6 @@ const TOUCH_TABS = [
 // ---------------------------------------------------------------------------
 function m3On() { return document.documentElement.classList.contains('m3'); }
 
-// コード譜: 欄が広いときは 2 行 (4 小節 + 4 小節) を 1 段に並べる。半分の幅に入らない行は、1 段を 1 行で使う
-function fitSheetColumns() {
-    const root = $('cp-rendered'), two = m3On() && root.clientWidth >= 800;
-    root.classList.toggle('cp-2col', two);
-    const lines = [...root.querySelectorAll(':scope > .cp-line')];
-    if (!two) { lines.forEach(l => l.classList.remove('cp-wide')); return; }
-    root.classList.add('cp-measure');
-    const wide = lines.map(l => l.scrollWidth > l.clientWidth + 1);
-    root.classList.remove('cp-measure');
-    lines.forEach((l, i) => l.classList.toggle('cp-wide', wide[i]));
-}
-
 // 文字の大きさと角の丸みを、決めた段階 (DESIGN.md) にそろえる。元の値は覚えておき、以前の画面では戻す
 const M3_FONT = [12, 14, 16, 22, 24, 28], M3_RADIUS = [0, 4, 8, 12, 16, 20, 28];
 const m3Snapped = [];
@@ -7016,6 +7044,7 @@ function m3Scale(on) {
             if (r.cssRules?.length) walk(r.cssRules);
             const st = r.style;
             if (!st) continue;
+            if (/\.cp-(?!head)|#touch-panel|#ft-pad|\.tps?\b|\.tps?-/.test(r.selectorText)) continue;  // 譜面とタブレットの操作パネルは以前のまま
             const f = st.fontSize.match(/^([\d.]+)(rem|px)$/);
             if (f && Number(f[1])) set(st, 'font-size', near(M3_FONT, f[1] * (f[2] === 'rem' ? 16 : 1)) / 16 + 'rem');
             for (const c of ['top-left', 'top-right', 'bottom-right', 'bottom-left']) {
@@ -7068,7 +7097,6 @@ function applyLayout(on) {
     $('sound-pop').classList.remove('open');
     wavesurfer?.setOptions({ height: on ? 40 : 60 });
     if (!on) $('sec-markers').removeAttribute('style');
-    fitSheetColumns();
     renderM3Side();
     if (state.library) renderLibrary();
     if ($('tab-sheet').classList.contains('active')) renderSheet();
@@ -7076,11 +7104,6 @@ function applyLayout(on) {
 }
 
 function setupLayout() {
-    if (TABLET) {  // タブレットのアプリは、自分で並べ替えた操作パネルを使うので変えない
-        document.documentElement.classList.remove('m3');
-        $('btn-layout').hidden = true;
-        return;
-    }
     const help = $('library-help'), text = help.textContent;
     help.innerHTML = `<span class="help-old"></span><details class="m3-only"><summary>「完成済み」とは</summary></details>`;
     help.firstChild.textContent = text;
@@ -7110,11 +7133,6 @@ function setupLayout() {
         queued = true;
         requestAnimationFrame(() => { queued = false; renderM3Side(); });
     }).observe($('cp-rendered'), { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
-    let width = 0;
-    new ResizeObserver(() => {
-        const w = $('cp-rendered').clientWidth;
-        if (w !== width) { width = w; fitSheetColumns(); }
-    }).observe($('cp-rendered'));
     new ResizeObserver(placeSectionMarkers).observe($('waveform'));
     // 音の設定
     const pop = $('sound-pop'), btn = $('btn-sound');
@@ -7244,9 +7262,9 @@ function setupTablet() {
     applyTpSettings();
     pullTpSettings();
     // タブの名前は短くする (番号を付けない)
-    for (const [tab, name] of [['studio', '＋ 解析'], ['chords', '♪ コード譜'], ['sheet', '五線譜'], ['library', '📚 曲']]) {
+    for (const [tab, name, full] of [['studio', '＋ 解析', 'スタジオ'], ['chords', '♪ コード譜', 'コード譜'], ['sheet', '五線譜', '五線譜'], ['library', '📚 曲', '保存した曲']]) {
         const b = document.querySelector(`.tab-btn[data-tab="${tab}"]`);
-        if (b) b.textContent = name;
+        if (b) b.innerHTML = `<span class="tab-old">${name}</span><span class="m3-only">${full}</span>`;
     }
 }
 
@@ -15058,11 +15076,9 @@ function stepShownChord(act) {
     const chords=[...$('cp-rendered').querySelectorAll('.cp-chord[data-k]')], from=chords[Math.max(0,cpPlayingK)];
     let to=chords[Math.max(0,cpPlayingK)+(act==='next' ? 1 : act==='prev' ? -1 : 0)];
     if (act==='up' || act==='down') {
-        // 1 段に 2 行並ぶことがあるので、行の高さの位置で上下の段を探す
-        const top=c=>Math.round(c.closest('.cp-line').getBoundingClientRect().bottom), rows=[...new Set(chords.map(top))].sort((a,b)=>a-b);
-        const row=from && rows[rows.indexOf(top(from))+(act==='up' ? -1 : 1)];
+        const rows=[...new Set(chords.map(c=>c.closest('.cp-line')))], row=rows[rows.indexOf(from?.closest('.cp-line'))+(act==='up' ? -1 : 1)];
         const x=c=>Math.abs(c.getBoundingClientRect().left-from.getBoundingClientRect().left);
-        to=chords.filter(c=>row!=null && top(c)===row).sort((a,b)=>x(a)-x(b))[0];
+        to=chords.filter(c=>row && c.closest('.cp-line')===row).sort((a,b)=>x(a)-x(b))[0];
     }
     const t=to && chordTimeAt(chords.indexOf(to));
     if (t!=null) wavesurfer?.setTime(t);

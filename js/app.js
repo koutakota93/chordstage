@@ -313,7 +313,7 @@ function renderLibrary() {
   const ul = $('#songList');
   ul.textContent = '';
   ul.className = v.style === 'standard' ? '' : v.style;
-  $('#vArtistSort').value = v.artistSort || 'name'; $('#vSort').value = v.sort; $('#vGroup').value = v.group; $('#vStyle').value = v.style; $('#vFilter').value = v.filter;
+  $('#vArtistSort').value = v.artistSort || 'name'; $('#vSort').value = v.sort; $('#vGroup').value = v.group; $('#vStyle').value = v.style; $('#vFilter').value = v.filter; syncChips();
   document.querySelectorAll('[data-vf]').forEach((c) => { c.checked = !!v.fields[c.dataset.vf]; });
   const list = songs
     .filter((s) => v.filter === 'all' || (v.filter === 'fav' ? s.fav : s.practice))
@@ -341,6 +341,28 @@ function renderLibrary() {
   }
   $('#emptyMsg').textContent = songs.length ? (list.length ? '' : '該当する曲がありません') : 'まだ曲がありません。「＋ 曲を追加」からChordWikiのコード譜を貼り付けてください。';
 }
+// ---------- 新しい画面(Material 3)だけの部品 ----------
+// 絞り込みは、元の選択欄(select)を正本にして、チップはそれを動かすだけにする
+function syncChips() {
+  document.querySelectorAll('.fchips').forEach((box) => {
+    const sel = $('#' + box.dataset.for);
+    if (!box.children.length) [...sel.options].forEach((o) => {
+      const b = el('button', '', o.textContent);
+      b.type = 'button'; b.dataset.v = o.value;
+      b.onclick = () => { sel.value = o.value; sel.dispatchEvent(new Event('change')); syncChips(); };
+      box.append(b);
+    });
+    [...box.children].forEach((b) => { const on = b.dataset.v === sel.value; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  });
+}
+document.querySelectorAll('.tunebtn').forEach((b) => { b.onclick = () => b.setAttribute('aria-expanded', $('#' + b.dataset.pane).classList.toggle('tools-open')); });
+// 画面のデザインは端末ごとに覚える(同期する設定には入れない)
+function setUi(v) { localStorage.setItem('cs.ui', v); location.reload(); }
+$('#sUi').value = document.documentElement.classList.contains('m3') ? 'm3' : 'classic';
+$('#sUi').onchange = () => setUi($('#sUi').value);
+$('#btnLibMenu').onclick = () => $('#libMenu').showModal();
+Object.entries({ lmBackup: () => $('#btnBackup').click(), lmRefresh: () => refreshApp(), lmTheme: () => $('.themebtn').click(), lmClassic: () => setUi('classic') })
+  .forEach(([id, fn]) => { $('#' + id).onclick = () => { $('#libMenu').close(); fn(); }; });
 $('#search').oninput = renderLibrary;
 ['vArtistSort', 'repArtistSort'].forEach((id) => $('#' + id).addEventListener('change', () => { settings.view.artistSort = $('#' + id).value; applySettings(); renderLibrary(); renderRep(); }));
 ['vSort', 'vGroup', 'vStyle', 'vFilter'].forEach((id) => $('#' + id).addEventListener('change', () => {
@@ -466,7 +488,7 @@ function renderTrash() {
   });
   $('#trashEmpty').textContent = trash.length ? '' : '削除した曲はありません。曲を左へスワイプして「削除」を押すと、ここに入ります。';
   $('#trashAll').classList.toggle('hidden', !trash.length);
-  $('#tabTrash').textContent = '削除した曲' + (trash.length ? '(' + trash.length + ')' : '');
+  $('#tabTrash span').textContent = '削除した曲' + (trash.length ? '(' + trash.length + ')' : '');
 }
 $('#trashAll').onclick = async () => {
   if (!confirm('削除した曲 ' + trash.length + '件を、すべて完全に削除します。元に戻せません。よろしいですか?')) return;
