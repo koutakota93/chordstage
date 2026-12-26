@@ -242,6 +242,18 @@ dialog form > .row.end:last-child { position: sticky; bottom: -24px; z-index: 3;
 dialog form > .row.end:last-child button:not(.primary):not(.danger) { background-color: transparent; color: var(--accent); }
 #toast { padding: 14px 16px; border: 0; border-radius: 4px; background: var(--fg); color: var(--bg); font-size: 14px; box-shadow: var(--elev); backdrop-filter: none; }
 
+/* 楽譜を書く画面 */
+dialog#scoreDlg { padding: 12px 16px 16px; border-radius: 0; }
+#scoreDlg h3 { margin: 0; font-size: 20px; }
+#scoreDlg .scrow button, #scoreDlg .schead button { min-height: 48px; border-radius: 24px; padding: 0 16px; }
+#scoreDlg .scrow .seg2 { gap: 2px; }
+#scoreDlg .scrow .seg2 button { border-radius: 8px; }
+#scoreDlg .scrow .seg2 button:first-child { border-radius: 24px 8px 8px 24px; }
+#scoreDlg .scrow .seg2 button:last-child { border-radius: 8px 24px 24px 8px; }
+#scoreDlg .scrow button.on, #scoreDlg .scrow .seg2 button.on { background-color: var(--sec-c); color: var(--on-sec-c); border-radius: 24px; }
+#scoreDlg #scDrawer button { border-radius: 12px; padding: 0 8px; min-height: 56px; }
+#scWrap { border-radius: 12px; }
+
 /* ======== 幅ごとの調整 ======== */
 @media (max-width: 839px) {
   #library > .bar { padding: 8px 8px 8px 16px; }

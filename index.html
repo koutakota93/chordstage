@@ -175,6 +175,7 @@
     <div id="liveBar" class="hidden">
       <button data-tool="memo" title="メモ: 行の「＋ メモ」を押して、演奏メモ(ブレイク・キメなど)を書く" aria-label="メモ"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14v12l-5 5H5z"/><path d="M14 21v-5h5M8 9h8M8 13h4"/></svg><span class="lbl">メモ</span></button>
       <button data-tool="snip" title="譜面: PDFや画像から、楽譜の一部を切り抜いて、小節の範囲に合わせて表示する(すでにある譜面をタップで、位置変更・削除)" aria-label="譜面"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 10h18M3 14h18M3 18h18"/><circle cx="9" cy="15" r="2" fill="currentColor"/><path d="M11 15V6"/></svg><span class="lbl">譜面</span></button>
+      <button data-tool="note" title="楽譜を書く: 小節をタップして、五線に手書きで音符を書く(小節の下に表示される)" aria-label="楽譜を書く"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h9M3 12h7M3 17h8"/><ellipse cx="14.2" cy="18" rx="2.6" ry="2" fill="currentColor"/><path d="M16.8 18V5l4 2.5"/></svg><span class="lbl">楽譜を書く</span></button>
       <span class="lvsep setonly"></span>
       <button data-tool="pen" title="手書き(Sペンで書く。指は、スクロール)" aria-label="手書き"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 013 3L8 19z"/><path d="M14.5 6.5l3 3"/></svg></button>
       <button data-tool="erase" title="消しゴムモード(なぞった線を消す)" aria-label="消しゴム"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20H9L4 15a2 2 0 010-2.8l8-8a2 2 0 012.8 0l5 5a2 2 0 010 2.8L13 19"/><path d="M8 11l6 6"/></svg></button>
@@ -372,6 +373,30 @@
     <div id="snWrap"><canvas id="snCanvas"></canvas></div>
     <div class="row end"><button value="cancel">終了</button><button type="button" id="snUseAll">全体を使う</button><button type="button" id="snOk" class="primary" disabled>この範囲で決定 → 小節を選ぶ</button></div>
   </form>
+</dialog>
+
+<dialog id="scoreDlg">
+  <div class="schead"><h3>楽譜を書く</h3><span id="scWhere" class="hint"></span><button type="button" id="scUndo">戻す</button><button type="button" id="scRedo">やり直す</button><button type="button" id="scDone" class="primary">完了</button></div>
+  <div class="scrow" id="scTools">
+    <div class="seg2"><button type="button" data-sc="note">音符</button><button type="button" data-sc="pen">ペン</button><button type="button" data-sc="sel">選択</button><button type="button" data-sc="erase">消しゴム</button></div>
+    <button type="button" id="scAlign" title="音符を、拍の長さどおりの間隔に並べ直す">間隔をそろえる</button>
+    <button type="button" id="scPlay" title="書いた楽譜を音で聴く(音符を選んでいるときは、その小節だけ)">▶ 聴く</button>
+    <label class="chk"><input type="checkbox" id="scLoop"> くり返す</label>
+    <label>速さ <select id="scSpeed"><option value="1">100%</option><option value="0.75">75%</option><option value="0.5">50%</option></select></label>
+    <label>音部記号 <select id="scClef"><option value="G">ト音</option><option value="F">ヘ音</option></select></label>
+    <label>調号 <select id="scKey"><option value="x">なし</option><option value="0">C / Am</option><option value="1">G / Em (♯1)</option><option value="2">D / Bm (♯2)</option><option value="3">A / F♯m (♯3)</option><option value="4">E / C♯m (♯4)</option><option value="5">B / G♯m (♯5)</option><option value="6">F♯ / D♯m (♯6)</option><option value="7">C♯ / A♯m (♯7)</option><option value="-1">F / Dm (♭1)</option><option value="-2">B♭ / Gm (♭2)</option><option value="-3">E♭ / Cm (♭3)</option><option value="-4">A♭ / Fm (♭4)</option><option value="-5">D♭ / B♭m (♭5)</option><option value="-6">G♭ / E♭m (♭6)</option><option value="-7">C♭ / A♭m (♭7)</option></select></label>
+    <label class="chk" title="オフのときは、ペンだけで書き、指はスクロールに使う。ペンを使うと、自動でオフになる"><input type="checkbox" id="scFinger"> 指でも書く</label>
+  </div>
+  <div class="scrow" id="scDrawer" role="group" aria-label="リズムの引き出し"></div>
+  <div class="scrow hidden" id="scSel">
+    <button type="button" data-ed="copy">コピー</button><button type="button" id="scPaste">貼り付け</button><button type="button" data-ed="del" class="danger">削除</button>
+    <button type="button" data-ed="up" aria-label="1段上げる">↑</button><button type="button" data-ed="down" aria-label="1段下げる">↓</button>
+    <button type="button" data-acc="1" aria-label="シャープ">♯</button><button type="button" data-acc="-1" aria-label="フラット">♭</button><button type="button" data-acc="0" aria-label="ナチュラル">♮</button>
+    <button type="button" data-ed="dot">付点</button><button type="button" data-ed="tie">タイ</button><button type="button" data-ed="beam">つなぐ</button><button type="button" data-ed="flip">棒の向き</button>
+    <button type="button" data-len="1">全</button><button type="button" data-len="2">2分</button><button type="button" data-len="4">4分</button><button type="button" data-len="8">8分</button><button type="button" data-len="16">16分</button>
+  </div>
+  <p class="hint" id="scHint"></p>
+  <div id="scWrap"></div>
 </dialog>
 
 <dialog id="snipMenuDlg">

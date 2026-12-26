@@ -98,3 +98,5 @@ dialog[open]:not(.chordai-dlg) { animation: rise var(--spring); }
 @media (max-width: 760px) {
   #bsHead, #repHead, #library:not(.roomy) :is(#bsHead, #repHead) { padding: 0 0 8px; }
 }
+#scoreDlg h3 { font-size: 22px; }
+@media (max-width: 599px) { #scoreDlg .schead .hint { display: none; } #scoreDlg .schead h3 { flex: 1; font-size: 18px; } #scoreDlg .schead button { padding: 0 12px; } }

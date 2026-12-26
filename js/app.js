@@ -4,6 +4,8 @@ import * as db from './db.js';
 import { rinneToText } from './sites.js';
 import * as drive from './drive.js';
 import { parseTable, sameSong } from './repertoire.js';
+import { engrave, minWidth, transposeScore, fifthsOf, newId as newScoreId } from './score.js';
+import { openScoreEditor } from './scoreedit.js';
 import { DESIGNS, UI_VARS, METAL_VARS, buildDesign, metalArt, guardScore, contrast, rgbOf, toLch } from './designs.js';
 
 const $ = (s) => document.querySelector(s);
@@ -976,6 +978,7 @@ function editSummary(set, songId) { // 残っている編集の、まとめ
   if (ov.transpose != null || ov.capo != null) chips.push('キー ' + [ov.transpose != null ? (ov.transpose > 0 ? '+' : '') + ov.transpose : '', ov.capo != null ? 'Capo ' + ov.capo : ''].filter(Boolean).join(' '));
   if (set.songMembers && set.songMembers[songId]) chips.push('担当');
   if ((song.memos || []).length) chips.push('メモ ' + song.memos.length);
+  if ((song.scores || []).length) chips.push('楽譜 ' + song.scores.length);
   return chips;
 }
 async function stockSongs(ids) {
@@ -1044,7 +1047,7 @@ $('#svStockBtn').onclick = () => { if (svSel.size) stockSongs([...svSel]); };
 async function removeFromSet(songId) {
   const set = setlists.find((x) => x.id === curSetId);
   const song = songs.find((x) => x.id === songId);
-  const has = editSummary(set, songId).filter((c) => !c.startsWith('メモ'));
+  const has = editSummary(set, songId).filter((c) => !/^(メモ|楽譜)/.test(c));
   if (!confirm('「' + (song ? fullTitle(song) : '') + '」を、セットリストから外します。' + (has.length ? '\nこのセットリスト専用の編集(' + has.join('・') + ')も、消えます。残したいときは、「保管」を使ってください。' : '') + '\nよろしいですか?')) return;
   set.songIds = set.songIds.filter((id) => id !== songId);
   if (set.overrides) delete set.overrides[songId];
@@ -2298,7 +2301,7 @@ function renderPlayer() {
 // 演奏メモを行に対応付ける。まず、メモを書いた位置(セクション・行)に、同じ歌詞の行があれば、そこ。
 // 行の位置が変わっていたら(再取り込み・編集のあと)、同じ歌詞の行のうち、元の位置にいちばん近い行を探す。
 // (同じ歌詞の行が、サビなどで何度も出てくるので、「最初に見つかった行」にしてはいけない)
-function resolveMemos() {
+function resolveMemos(list = cur.memos) {
   const map = new Map();
   const lyrics = [];
   const at = new Map();
@@ -2309,7 +2312,7 @@ function resolveMemos() {
     at.set(si + ':' + li, x);
   }));
   const keyOf = (si, li) => si * 10000 + li;
-  (cur.memos || []).forEach((m) => {
+  (list || []).forEach((m) => {
     let hit = at.get(m.si + ':' + m.li);
     if (!(hit && (!m.anchor || hit.text === m.anchor))) {
       hit = null;
@@ -2362,7 +2365,7 @@ function renderScore() {
   const pm = pset ? membersFor(pset, cur.id) : [];
   if (pm.length) { score.append(memberChips(pm, 'playmembers')); }
   if (parsed.note) score.append(el('div', 'songnote', parsed.note));
-  const memoMap = resolveMemos();
+  const memoMap = resolveMemos(), scoreMap = resolveMemos(cur.scores);
   let meter = 4; // 1小節の拍数(拍子の初期値は4/4)
   parsed.sections.forEach((sec, si) => {
     const wrap = el('section', 'sec');
@@ -2447,6 +2450,8 @@ function renderScore() {
       });
       segs.querySelectorAll('.cell').forEach((c) => { cell = c; endMark(); });
       row.append(segs);
+      const sco = (scoreMap.get(si + ':' + li) || [])[0]; // 手書きで書いた楽譜: 小節ごとに、その小節の下に出す(中身は layoutScores)
+      if (sco) { blk.sco = sco; segs.querySelectorAll('.cell').forEach((c, ci) => { if ((sco.bars[ci] || []).length) { c._sco = ci; c._stf = el('span', 'stf'); c.append(c._stf); } }); }
       blkEl.append(add, row);
       // 譜面の切り抜き(画像): この行の、指定した小節の範囲に合わせて、行の上か下に表示する(位置と幅は、layoutSnips で合わせる)
       (cur.snips || []).filter((x) => x.b === idx).forEach((x) => {
@@ -2663,6 +2668,7 @@ function hitsNowChord(e) {
   return rs.some((r) => e.clientX >= r.left - m && e.clientX <= r.right + m && e.clientY >= r.top - m && e.clientY <= r.bottom + m);
 }
 $('#score').addEventListener('click', (e) => {
+  if (liveTool === 'note') return scoreTap(e); // 楽譜を書く小節を選ぶ
   if (liveTool === 'snipPlace') return snipPlaceTap(e); // 譜面の切り抜きを置く、小節の範囲を選ぶ
   if (liveTool === 'snip') { const sn = e.target.closest('.snip'); if (sn) return openSnipMenu(sn.dataset.id); return; }
   if (liveTool === 'skipLine' || liveTool === 'skipBar') return liveSkipTap(e); // ライブ編集: 省略する行・小節を、タップで選ぶ
@@ -2721,6 +2727,12 @@ function layoutCells() {
     const need = Math.max(target, d.w + gap);
     d.spacer = Math.max(0, need - natural);
   }));
+  first.forEach((o) => { // 楽譜の音符が重ならないように、足りないぶんだけ小節を広げる
+    if (o.c._sco == null) return;
+    const sc = shownScore(blocks[Number(o.c.closest('.blk').dataset.block)].sco), last = o.items[o.items.length - 1];
+    const lack = minWidth(sc.bars[o.c._sco], stfHead(o.c), sc) * fs * STF - o.end - o.items.reduce((n, d) => n + d.spacer, 0);
+    if (last && lack > 0) last.spacer += lack;
+  });
   first.forEach((o) => o.items.forEach((d) => { if (d.it.sp) d.it.sp.style.width = Math.ceil(d.spacer) + 'px'; }));
   measure().forEach((o) => o.items.forEach((d, i) => {
     d.it.label.style.left = d.head + 'px'; // 歌詞の先頭(区切りの隙間のぶんだけ右)に揃える
@@ -2730,6 +2742,7 @@ function layoutCells() {
       d.it.rng.style.width = Math.max(2, next - d.x - 3) + 'px';
     }
   }));
+  layoutScores(fs);
   layoutSnips();
   queueInk();
 }
@@ -4131,7 +4144,8 @@ function setLiveTool(t) {
   memoMode = liveTool === 'memo';
   $('#score').classList.toggle('memo-mode', memoMode);
   if (memoMode) toast('メモ: 行の「＋ メモ」を押してください(メモをタップで編集)');
-  $('#score').classList.toggle('live-snip', liveTool === 'snip' || liveTool === 'snipPlace');
+  $('#score').classList.toggle('live-snip', liveTool === 'snip' || liveTool === 'snipPlace' || liveTool === 'note');
+  if (liveTool === 'note') toast('楽譜を書きたい小節を、タップしてください');
   if (liveTool === 'snip') openSnipDlg();
   if (liveTool !== 'snipPlace') document.querySelectorAll('.cell.snipsel').forEach((c) => c.classList.remove('snipsel'));
   if (liveTool === 'erase') toast('消しゴムモード: ペンでなぞった線を消します');
@@ -4371,22 +4385,68 @@ function layoutSnips() {
     box.style.height = maxH + 'px';
   });
 }
-// 置いた譜面を長押し(または右クリック)すると、いつでも、メニュー(位置の変更・範囲の選び直し・削除)が出る
+// ---------- 手書きの楽譜(小節ごと) ----------
+// cur.scores: 1行に1つ。メモと同じく、行(セクション・行・歌詞)に付ける。中身の形は js/score.js の先頭
+const STF = 0.27; // 五線の間隔(文字サイズに対する割合)
+const shownScore = (sc) => transposeScore(sc, effTranspose() - (sc.tr || 0), cur.accidental || 'auto'); // 書いたあとに移調したら、音符も移調して見せる
+const stfHead = (c) => { const p = c.previousElementSibling; return !(p && p._sco != null && p.offsetTop === c.offsetTop); }; // 音部記号は、続きの先頭だけ
+function layoutScores(fs) {
+  const sp = fs * STF;
+  blocks.forEach((b) => {
+    if (!b.sco) return;
+    const sc = shownScore(b.sco), cells = [...b.el.querySelectorAll('.cell')].filter((c) => c._sco != null);
+    let sys = -1;
+    const mid = (e) => { const r = e.getBoundingClientRect(); return r.left + r.width / 2; };
+    const edge = (c) => { const bl = c.querySelector('.bl'); return bl && bl !== c._tb ? mid(bl) : c.getBoundingClientRect().left; }; // 五線の縦線を、コード譜の小節線に揃える
+    const at = cells.map((c) => {
+      const x = edge(c), nx = c.nextElementSibling, x2 = c._tb ? mid(c._tb) : nx && nx.offsetTop === c.offsetTop ? edge(nx) : c.getBoundingClientRect().right;
+      return { x: (x - c.getBoundingClientRect().left) / inkZ, w: (x2 - x) / inkZ };
+    });
+    const drawn = engrave(cells.map((c, i) => { const head = stfHead(c); if (head) sys++; return { items: sc.bars[c._sco], w: at[i].w / sp, head, sys }; }), sc);
+    const top = Math.min(...drawn.map((d) => d.top)) - 0.3, h = Math.max(...drawn.map((d) => d.bottom)) + 0.3 - top;
+    cells.forEach((c, i) => {
+      const { x, w } = at[i];
+      c.style.setProperty('--stf', h * sp + 'px');
+      c._stf.innerHTML = `<svg role="img" aria-label="手書きの楽譜" viewBox="0 ${top} ${w / sp} ${h}" width="${w}" height="${h * sp}" style="margin-left:${x}px">${drawn[i].svg}</svg>`;
+    });
+  });
+}
+function scoreTap(e) { const cell = e.target.closest('.cell'), blk = e.target.closest('.blk'); if (cell && blk) openScoreAt(Number(blk.dataset.block), [...blk.querySelectorAll('.cell')].indexOf(cell)); }
+function openScoreAt(i, focus) {
+  if (autoOn) stopAuto();
+  const b = blocks[i], song = cur, si = b.s, li = parsed.sections[si].lines.indexOf(b.ln), lyric = lineLyric(b.ln).trim();
+  const f = fifthsOf(cur.key && transposeChord(cur.key, effTranspose(), cur.accidental || 'auto'));
+  const score = b.sco ? { ...shownScore(b.sco), tr: effTranspose() } : { id: newScoreId(), si, li, anchor: lyric, clef: 'G', f: f || 0, sig: f != null, tr: effTranspose(), bars: {} };
+  let saving = Promise.resolve();
+  openScoreEditor({
+    where: (parsed.sections[si].name || '') + ' / ' + (lyric || b.chords.map(disp).join(' ')), score, focus, bpm: bpmBase, toast,
+    recents: (cur.scores || []).slice().reverse().flatMap((s) => Object.values(s.bars)),
+    bars: [...b.el.querySelectorAll('.cell')].map((c) => {
+      const its = c._it.filter((it) => it.rng), beats = its.reduce((n, it) => n + (it.beats || 0), 0) || b.meter0;
+      let t = 0;
+      return { beats, lyric: [...c._ly.childNodes].filter((n) => n.nodeType === 3 || n.classList.contains('yomi')).map((n) => n.textContent).join('').trim(), chords: its.map((it) => { const x = t / beats; t += it.beats || 0; return { x, t: it.label.firstChild ? it.label.firstChild.textContent : '' }; }) };
+    }),
+    onChange: (sc) => { song.scores = (song.scores || []).filter((s) => s.id !== score.id); if (sc) song.scores.push(sc); saving = persist(); }, // 書くたびに保存する
+    onClose: async () => { await saving; if (cur !== song) return; const keep = pos; renderScore(); setPos(keep, { scroll: false }); },
+  });
+}
+// 置いた譜面を長押し(または右クリック)すると、いつでも、メニュー(位置の変更・範囲の選び直し・削除)が出る。手書きの楽譜は、書く画面が開く
 (() => {
   let t = 0, st = null;
   const score = $('#score');
+  const openPlaced = (sn, e) => { if (!sn.classList.contains('stf')) openSnipMenu(sn.dataset.id); else if (!$('#scoreDlg').open) scoreTap(e); };
   score.addEventListener('pointerdown', (e) => {
-    const sn = e.target.closest && e.target.closest('.snip');
+    const sn = e.target.closest && e.target.closest('.snip, .stf');
     if (!sn) return;
     st = { x: e.clientX, y: e.clientY };
     clearTimeout(t);
-    t = setTimeout(() => { st = null; try { navigator.vibrate && navigator.vibrate(15); } catch {} openSnipMenu(sn.dataset.id); }, 550);
+    t = setTimeout(() => { st = null; try { navigator.vibrate && navigator.vibrate(15); } catch {} openPlaced(sn, e); }, 550);
   });
   const cancel = () => { clearTimeout(t); st = null; };
   score.addEventListener('pointermove', (e) => { if (st && Math.hypot(e.clientX - st.x, e.clientY - st.y) > 10) cancel(); });
   score.addEventListener('pointerup', cancel);
   score.addEventListener('pointercancel', cancel);
-  score.addEventListener('contextmenu', (e) => { const sn = e.target.closest && e.target.closest('.snip'); if (sn) { e.preventDefault(); cancel(); openSnipMenu(sn.dataset.id); } });
+  score.addEventListener('contextmenu', (e) => { const sn = e.target.closest && e.target.closest('.snip, .stf'); if (sn) { e.preventDefault(); cancel(); openPlaced(sn, e); } });
 })();
 let snipMenuId = null;
 function openSnipMenu(id) {
@@ -4492,7 +4552,7 @@ $('#ceSave').onclick = () => {
 $('#ceDelete').onclick = () => { if (confirm('このコードを消します')) applyChordEdit(''); };
 $('#ceInput').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); $('#ceSave').click(); } });
 $('#score').addEventListener('dblclick', (e) => {
-  if (inkToolOn() || liveTool === 'skipLine' || liveTool === 'skipBar' || memoMode) return;
+  if (inkToolOn() || liveTool === 'skipLine' || liveTool === 'skipBar' || liveTool === 'note' || memoMode) return;
   const hit = chordLabelAt(e);
   if (!hit) return;
   if (autoOn) stopAuto(); // 1回目・2回目のタップで、再生が動いていたら、止める
