@@ -176,8 +176,8 @@ body.edit-mode #cp-lyric-note { display: none !important; }</style>
             var t = q || localStorage.getItem('chordai.theme');
             if (t && t !== 'std' && /^[A-Za-z0-9_-]+$/.test(t)) document.documentElement.setAttribute('data-theme', t);
         } catch (e) {}
-        // 画面の配置: 新しい画面 (Material Design 3 基準。DESIGN.md) は html.m3 が付いたときだけ効く。「⋯」→「以前の画面に戻す」で外せる
-        try { if (localStorage.getItem('chordai.layout') !== 'classic') document.documentElement.classList.add('m3'); } catch (e) {}
+        // 画面のデザイン (DESIGN.md): 元のデザイン = 印なし、Google 風 = html.m3、Apple 風 = html.m3.apple。「⋯」→「画面のデザイン」で選ぶ
+        try { const l = localStorage.getItem('chordai.layout'); if (l !== 'classic') document.documentElement.classList.add('m3', ...(l === 'apple' ? ['apple'] : [])); } catch (e) {}
     })();
     </script>
     <style>
@@ -1050,6 +1050,16 @@ html[data-theme="hclight"] {color-scheme:light}
         /* 保存した曲 */
         .library { max-width: 900px; width: 100%; margin: 0 auto; box-sizing: border-box; }
         .library-head { display: flex; gap: 0.75rem; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; }
+        /* 画面のデザインを選ぶ (⋯ メニュー) */
+        #layout-modal .modal { width: min(720px, 94vw); max-height: 92dvh; overflow-y: auto; box-sizing: border-box; background: var(--c-solid, var(--c-panel)); }
+        .lay-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; }
+        .lay-list label { position: relative; display: flex; flex-direction: column; gap: 0.35rem; padding: 0.6rem; border: 2px solid var(--c-border2); border-radius: 12px; cursor: pointer; }
+        .lay-list label:has(:checked) { border-color: var(--c-accl, var(--c-acc)); }
+        .lay-list label:has(:focus-visible) { outline: 2px solid var(--c-accl, var(--c-acc)); outline-offset: 2px; }
+        .lay-list input { margin: 0 0.4rem 0 0; accent-color: var(--c-acc); }
+        .lay-list svg { width: 100%; height: auto; border-radius: 6px; background: var(--c-bg); }
+        .lay-list small { color: var(--c-m1); line-height: 1.5; }
+        @media (max-width: 600px) { .lay-list { grid-template-columns: 1fr; } .lay-list svg { max-height: 90px; } }
         #completion-filter { gap: .45rem; }
         #kind-filter [aria-pressed="true"], #completion-filter [aria-pressed="true"] { background: #17634f; color: white; border-color: #37ba92; }
         .library-head h2 { margin: 0; font-size: 1.2rem; }
@@ -1449,10 +1459,17 @@ html:not(.m3) .m3-only { display:none !important }
     .m3 body.edit-mode .tabs { display:none }
 }
 @media (min-width:1100px) and (max-width:1399px) {
+    /* 小さめのパソコンでも譜面の幅を以前と同じにする */
+    .m3 body:not(.tablet) { --rail:64px; --m3-side:296px }
+    .m3 body:not(.tablet) .split-view .side { padding:16px 8px 16px 12px }
+    .m3 body:not(.tablet) .split-view .main { padding-inline:6px }
+    .m3 #m3-edit .tool-btn { padding:0 10px }
     .m3 body > header .summary .pill:nth-child(n+4), .m3 body > header .pitch-play { display:none !important }
     .m3 #nav-back1, .m3 .nav-group .speed-box { display:none }
 }
 @media (max-width:1099px) {
+    /* 補助の欄は譜面の下に置く */
+    .m3 .split-view.active > .side { order:2 }
     .m3 body > header { padding:8px 16px; gap:8px }
     .m3 .tabs { padding:0 8px }
     .m3 .tab-btn { flex:1; min-height:64px; padding:4px 8px; --pill-top:6px }
@@ -1472,8 +1489,6 @@ html:not(.m3) .m3-only { display:none !important }
     .m3 body > header .transpose-box { order:2; flex:1 1 100%; padding:0 !important; border:0 !important; background:none !important }
     .m3 body > header .transpose-box select { flex:1; min-width:0 }
     .m3 .tab-content { padding:8px }
-    /* 補助の欄は譜面の下に置く */
-    .m3 .split-view.active > .side { order:2 }
     .m3 .cp-head { flex-wrap:nowrap; overflow-x:auto }
     .m3 .cp-head > * { flex-shrink:0 }
     .m3 .nav-group { flex:1 1 100%; justify-content:space-between }
@@ -1495,6 +1510,8 @@ html:not(.m3) .m3-only { display:none !important }
 .m3 body.tablet:has(#tab-chords.active) .player-controls { display:flex; margin:0; align-items:center; justify-content:flex-start; gap:8px }
 .m3 body.tablet:has(#tab-chords.active) .nav-group { flex:0 0 auto }
 .m3 body.tablet:has(#tab-chords.active) .nav-group > .keys-toggle, .m3 body.tablet:has(#tab-chords.active) .player-controls > #btn-sound { display:inline-flex !important; align-items:center }
+@media (max-width:520px) { .m3 body.tablet:has(#tab-chords.active) .player-controls > #btn-sound { display:none !important } }
+@media (max-width:405px) { .m3 body.tablet:has(#tab-chords.active) > footer { grid-template-rows:56px 61.4px } }  /* 2 段になって操作パネルを押し上げないように */
 .m3 body.tablet:has(#tab-chords.active) .player-controls > #time { order:3; margin-left:auto }
 .m3 body.tablet:has(#tab-chords.active) .player-controls > #sound-pop.open { display:grid !important }
 .m3 body.tablet:has(#tab-chords.active) .sec-marker span { display:block }
@@ -1536,6 +1553,148 @@ html:not(.m3) .m3-only { display:none !important }
 }
 </style>
 <!-- M3-LAYOUT-END -->
+<!-- APPLE-LAYOUT-BEGIN Apple 風の画面 (基準は DESIGN.md)。html.m3 の土台に html.apple を重ねたときだけ効く -->
+<style>
+.apple { --ap-fill:color-mix(in srgb,var(--c-t1) 9%,transparent); --ap-fill2:color-mix(in srgb,var(--c-t1) 17%,transparent); --ap-sep:color-mix(in srgb,var(--c-t1) 13%,transparent);
+    --ap-glass:color-mix(in srgb,var(--c-solid,var(--c-panel)) 70%,transparent); --ap-blur:blur(24px) saturate(1.6); --ap-edge:inset 0 0 0 .5px var(--ap-sep), 0 8px 28px rgba(0,0,0,.18) }
+@media (prefers-reduced-transparency:reduce) { .apple { --ap-glass:var(--c-solid,var(--c-panel)); --ap-blur:none } }
+.apple body { font-family:-apple-system,BlinkMacSystemFont,system-ui,sans-serif }
+.apple #cp-rendered { font-family:sans-serif }  /* 譜面は以前のまま */
+
+/* ボタン: 枠線なしの塗り。横に並ぶものはカプセル、塗りつぶしの色は 1 画面に 1 つ */
+.m3.apple button.tool-btn:not(.sec-marker), .m3.apple .icon-btn, .m3.apple select { border:0; border-radius:22px; background-color:var(--ap-fill); box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; color:var(--c-t1); font-weight:500 }
+.m3.apple button.tool-btn:not(.sec-marker, :disabled):hover, .m3.apple .icon-btn:not(:disabled):hover { background-color:var(--ap-fill2) }
+.m3.apple :is(.more-pop,.lib-item:not(.unfinished) .lib-actions) :is(.tool-btn,.icon-btn) { border-radius:10px; background:none; text-align:left; font-weight:400 }
+.m3.apple :is(.more-pop,.lib-item:not(.unfinished) .lib-actions) :is(.tool-btn,.icon-btn):hover { background:var(--ap-fill) }
+.m3.apple :is(.more-pop,.lib-item:not(.unfinished) .lib-actions,#sound-pop) { border:0; border-radius:18px; background:var(--c-solid,var(--c-panel)); box-shadow:var(--ap-edge) }
+.m3.apple :is(#btn-new-song2,#sec-start-btn) { border:0; background:var(--ap-fill) }
+
+/* 選択肢の並び (HIG: Segmented controls): 1 つの溝の中で、選んだものだけ浮かせる */
+.m3.apple .library > :is(#kind-filter,#completion-filter) { gap:0; padding:3px; border-radius:22px; background:var(--ap-fill) }
+.m3.apple .library > :is(#kind-filter,#completion-filter) .tool-btn { min-height:38px; padding:0 16px; background:none }
+.m3.apple .cp-head .cp-view { background:var(--ap-fill); border-radius:22px 0 0 22px }
+.m3.apple .cp-head .cp-view + .cp-view { margin-left:-8px; border-radius:0 22px 22px 0 }
+.m3.apple .library > :is(#kind-filter,#completion-filter) [aria-pressed=true] { background:var(--ap-fill2); color:var(--c-t1); font-weight:600 }
+.m3.apple .cp-head .cp-view.active { border-radius:22px; background:color-mix(in srgb,var(--c-t1) 24%,var(--c-solid,var(--c-panel))); color:var(--c-t1); font-weight:600; z-index:1 }
+
+/* 上の道具 (HIG: Toolbars): 背景と区切り線を付けず、役割ごとのまとまりにする。題名は曲名 */
+.m3.apple body > header { border:0; background:none; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none }
+.m3.apple body > header h1 { display:none }
+.m3.apple body > header .summary .pill { flex:0 1000 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; background:none; color:var(--c-m1); padding-inline:4px }
+.m3.apple body > header .summary .pill:first-child { flex:0 1 auto; color:var(--c-t1); font-size:1.0625rem; font-weight:700 }
+.m3.apple body > header .transpose-box { gap:0 !important; border-radius:22px !important; background:var(--ap-fill) !important }
+.m3.apple body > header .transpose-box select { background-color:transparent }
+.m3.apple body > header .pitch-play { padding-right:16px }
+.m3.apple body > header .header-tools { gap:0 }
+.m3.apple #btn-new-song { margin-right:8px }
+.m3.apple #btn-undo { border-radius:22px 0 0 22px }
+.m3.apple #btn-redo { border-radius:0 }
+.m3.apple #btn-more { border-radius:0 22px 22px 0 }
+.m3.apple .save-status { margin-left:12px }
+.m3.apple body > header .icon-btn:disabled { opacity:1; color:color-mix(in srgb,var(--c-t1) 35%,transparent) }
+
+/* 画面の切り替え (HIG: Sidebars / Tab bars) */
+.m3.apple .tabs { border:0; background:none; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none }
+.m3.apple .tab-btn { border:0; box-shadow:none; background:none; color:var(--c-t2); font-weight:500; text-shadow:none }
+.m3.apple .tab-btn.active { background:var(--ap-fill2); color:var(--c-t1); font-weight:600 }
+.m3.apple .tab-btn.active::after { display:none }
+.m3.apple .tab-btn::before { flex:none; width:22px; height:22px; border-radius:0; background:currentColor; -webkit-mask-size:22px; mask-size:22px }
+.m3.apple .tab-btn.active::before { background:var(--c-accl) }
+.m3.apple body.edit-mode .tabs { display:none }
+.m3.apple body.edit-mode > header .summary { flex:1 1 200px !important }
+
+/* セクション一覧・操作欄: サイドバーと同じ行 */
+.m3.apple body:not(.tablet) #m3-nav { max-height:max(160px,32vh) }
+.m3.apple #m3-nav button { min-height:40px; border-radius:10px }
+.m3.apple #m3-nav button:hover { background:var(--ap-fill) }
+.m3.apple #m3-nav button[aria-current] { background:var(--ap-fill2) }
+.m3.apple #m3-side h2 { color:var(--c-m1); font-size:.8125rem }
+.m3.apple #m3-edit .tool-btn { font-size:.8125rem }
+.m3.apple .side .panel { border:0; border-radius:14px; background:var(--ap-fill); box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none }
+
+/* 再生欄: 浮いたカプセル */
+.m3.apple body:not(.tablet:has(#tab-chords.active)) > footer { margin:0 12px 12px; border:0; border-radius:30px; background:var(--ap-glass); -webkit-backdrop-filter:var(--ap-blur); backdrop-filter:var(--ap-blur); box-shadow:var(--ap-edge); padding:8px 16px }
+.m3.apple body:not(.tablet:has(#tab-chords.active)):has(#play-pause:disabled) > footer { margin-block:0; padding-block:0 }
+.m3.apple body > footer .play-btn { border:0; box-shadow:none }
+.m3.apple body:not(.tablet:has(#tab-chords.active)) > #keys { bottom:calc(var(--footer-h,120px) + 20px) }
+.m3.apple body > #keys { border:0; border-radius:16px; box-shadow:var(--ap-edge) }
+
+/* 譜面・五線譜は内容の層なので、枠も透ける効果も付けない (HIG: Materials) */
+.m3.apple .cp-preview { border:0; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none }
+.m3.apple #sheet-view-controls { background:none; padding-inline:0 }
+
+/* 保存した曲: まとまりの箱に入れた一覧。区切り線は文字の頭から */
+.m3.apple .library-list { margin-top:8px; border-radius:18px; background:var(--ap-fill) }
+.m3.apple .library-list:empty { display:none }
+.m3.apple .lib-item { border:0 }
+.m3.apple .lib-item + .lib-item::before { content:''; position:absolute; top:0; left:16px; right:0; border-top:1px solid var(--ap-sep) }
+.m3.apple .lib-item:is(:hover,.current) { background:var(--ap-fill) }
+.m3.apple .lib-item:first-child { border-radius:18px 18px 0 0 !important }
+.m3.apple .lib-item:last-child { border-radius:0 0 18px 18px !important }
+.m3.apple .lib-item .lib-more { background:none }
+.m3.apple .lib-item .lib-actions button.danger { color:#f87171 }
+.m3.apple .library-head .url-input { border:0; border-radius:22px; padding-inline:18px; background:var(--ap-fill) }
+
+/* スタジオ: 項目ごとのまとまり */
+.m3.apple .studio-panel { border:0; background:none; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none }
+.m3.apple .st-col { padding:16px; border-radius:18px; background:var(--ap-fill) }
+.m3.apple .st-label { color:var(--c-t2); font-size:.9375rem }
+.m3.apple .studio-panel :is(.url-input,.lyrics-input) { border:0; border-radius:12px; background:var(--ap-fill) }
+.m3.apple .file-drop { border-radius:14px }
+
+/* パソコン: 左に浮いたサイドバー。中に 画面の切り替え・セクション・編集 */
+@media (min-width:1100px) {
+    .m3.apple body:not(.tablet) { --rail:0px; --m3-side:312px; grid-template-rows:auto auto minmax(0,1fr) auto }
+    .m3.apple body:not(.tablet)::before { content:''; grid-column:2; grid-row:1 / -1; z-index:-1; margin:8px 0 8px 8px; border-radius:22px; background:var(--ap-glass); -webkit-backdrop-filter:var(--ap-blur); backdrop-filter:var(--ap-blur); box-shadow:var(--ap-edge) }
+    .m3.apple body:not(.tablet) > header { grid-column:3; grid-row:1; padding:12px 16px 8px }
+    .m3.apple body:not(.tablet) .tabs { grid-column:2; grid-row:1 / 3; align-self:start; gap:2px; padding:20px 12px 8px 20px }
+    .m3.apple body:not(.tablet) .tab-btn { flex-direction:row; justify-content:flex-start; gap:12px; min-height:40px; padding:0 12px; border-radius:10px; font-size:.9375rem }
+    .m3.apple body:not(.tablet) .split-view .side { grid-column:2; grid-row:3 / -1; margin-bottom:16px; padding:8px 12px 0 20px; border:0; background:none; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none }
+    .m3.apple body:not(.tablet) .split-view .main { grid-column:3; grid-row:2 / 4 }
+    .m3.apple body:not(.tablet) .tab-content:not(.split-view).active { grid-column:3; grid-row:2 / 4 }
+    .m3.apple body:not(.tablet) > footer { grid-column:3; grid-row:4 }
+    .m3.apple body:not(.tablet) > header .transpose-box select { width:104px }
+    @media (max-width:1699px) { .m3.apple body:not(.tablet) > header .summary .pill:nth-child(n+4) { display:none } }
+    .m3.apple body.edit-mode:not(.tablet) .split-view .side { grid-row:1 / -1; padding-top:24px }
+    /* タブレット: 上のタブに替わるので、左端の切り替えはない */
+    .m3.apple body.tablet { --rail:0px }
+    .m3.apple body.tablet > header { flex-wrap:nowrap !important }
+    .m3.apple body.tablet > header .header-tools { flex:0 1 auto; min-width:0; flex-wrap:nowrap }
+    .m3.apple body.tablet > header .header-tools > :not(.save-status) { flex:none }
+    .m3.apple body.tablet > header .save-status { overflow:hidden; text-overflow:ellipsis }
+}
+/* タブレットと中くらいの幅: 上の中央にカプセルのタブ (JS が上の欄の中へ移す) */
+.m3.apple body > header > .tabs { order:1; display:flex; flex:0 0 auto; flex-direction:row; align-items:center; gap:0; width:auto; margin-right:auto; padding:4px; border:0; border-radius:24px; background:var(--ap-fill); overflow:visible }
+.m3.apple body > header > .tabs .tab-btn { flex:0 0 auto; flex-direction:row; gap:6px; width:auto; min-height:40px; padding:0 clamp(8px,(100vw - 1100px) / 12,14px); border-radius:20px; font-size:.9375rem; white-space:nowrap }
+.m3.apple body > header:has(> .tabs) { grid-column:1 / -1; display:flex; flex-flow:row wrap; align-items:center; gap:8px 12px; padding:8px 16px }
+.m3.apple body > header:has(> .tabs) > div:first-child { display:contents !important }
+.m3.apple body > header:has(> .tabs) .summary { order:0; display:block; flex:0 0 clamp(60px,100vw - 1120px,420px); min-width:0; overflow:hidden }  /* 幅を決めておき、どの画面でもタブを同じ位置にする */
+.m3.apple body > header:has(> .tabs) .summary .pill:first-child { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.m3.apple body > header:has(> .tabs) :is(.summary .pill:nth-child(n+2),.pitch-play,#btn-new-song .lbl) { display:none !important }
+.m3.apple body > header:has(> .tabs) .transpose-box { order:2; padding:0 !important; border:0 !important }
+.m3.apple body > header:has(> .tabs) .transpose-box select { width:108px; padding:0 12px }
+.m3.apple body > header:has(> .tabs) .header-tools { order:3; margin:0 }
+.m3.apple body.tablet .split-view .side { box-shadow:none }
+@media (min-width:761px) and (max-width:1099px) {
+    /* 1 段目: タブと道具。2 段目: 曲名と移調 */
+    .m3.apple body > header > .tabs { order:0 }
+    .m3.apple body > header > .tabs .tab-btn { padding:0 8px }
+    .m3.apple body > header:has(> .tabs) .header-tools { order:1; margin-left:auto }
+    .m3.apple body > header:has(> .tabs) .summary { order:2; flex:1 1 200px }
+    .m3.apple body > header:has(> .tabs) .summary:empty { display:none }
+    .m3.apple body > header:has(> .tabs) .transpose-box { order:3 }
+    .m3.apple body.edit-mode > header .summary { order:0 }
+}
+@media (max-width:799px) { .m3.apple body > header .save-status { display:none } }
+/* スマホの幅: タブは画面のいちばん下。タブレットは、操作パネルの位置を変えないため上のまま */
+@media (max-width:760px) {
+    .m3.apple body .tabs { display:flex; gap:0; margin:0 12px 8px; padding:4px; border-radius:30px }
+    .m3.apple body:not(.tablet) .tabs { order:9; background:var(--ap-glass); -webkit-backdrop-filter:var(--ap-blur); backdrop-filter:var(--ap-blur); box-shadow:var(--ap-edge) }
+    .m3.apple body.tablet .tabs { background:var(--ap-fill) }
+    .m3.apple body .tab-btn { flex:1; min-width:0; min-height:48px; padding:2px 0; gap:2px; border-radius:26px; font-size:.6875rem }
+}
+</style>
+<!-- APPLE-LAYOUT-END -->
 </head>
 <body class="edit-mode">
     <header>
@@ -1579,7 +1738,7 @@ html:not(.m3) .m3-only { display:none !important }
             <span class="more-wrap" id="more-wrap"><button class="icon-btn more-btn" id="btn-more" title="通知・タブレット・終了">⋯</button><span class="more-pop">
             <button class="icon-btn" id="btn-notices" title="通知の履歴 (確認したけれど取りやめた操作も、ここからやり直せます)">🔔<span class="lbl"> 通知</span><span class="notice-badge" id="notice-badge" hidden></span></button>
             <button class="icon-btn" id="btn-sec-sheet" title="セクションの区切り・選んだセクションだけの再解析を開きます">✂<span class="lbl"> セクション再解析</span></button>
-            <button class="icon-btn" id="btn-layout" title="画面の配置を、新しい画面と以前の画面で切り替えます (曲や設定は変わりません)"></button>
+            <button class="icon-btn" id="btn-layout" title="元のデザイン・Google 風・Apple 風から選べます (曲や設定は変わりません)">◧<span class="lbl"> 画面のデザイン</span></button>
             <button class="icon-btn" id="btn-remote" title="Android タブレットから使うための接続の状態と、アプリで読み取る QR コードを表示します">📱<span class="lbl"> タブレット</span></button>
             <button class="icon-btn" id="btn-quit" title="Chord AI を終了します (サーバーを止めます。保存していない変更は保存してから止めます)。もう一度使うときは Dock の Chord AI から">⏻<span class="lbl"> 終了</span></button>
             </span></span>
@@ -2090,6 +2249,19 @@ html:not(.m3) .m3-only { display:none !important }
             <span id="time" style="font-family: monospace;">0:00 / 0:00</span>
         </div>
     </footer>
+
+    <div class="modal-back" id="layout-modal" hidden>
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="layout-title">
+            <h3 id="layout-title">画面のデザイン</h3>
+            <div class="lay-list" role="radiogroup" aria-labelledby="layout-title">
+                <label><svg viewBox="0 0 160 100" aria-hidden="true"><g fill="var(--c-t1)"><rect x="0" y="0" width="46" height="82" rx="0" opacity="0.1"/><rect x="5" y="8" width="36" height="6" rx="2" opacity="0.25"/><rect x="5" y="17" width="36" height="6" rx="2" opacity="0.25"/><rect x="5" y="26" width="36" height="6" rx="2" opacity="0.25"/><rect x="5" y="8" width="36" height="6" rx="2" opacity="0.9" fill="var(--c-accl, var(--c-acc))"/><rect x="5" y="42" width="36" height="34" rx="2" opacity="0.18"/><rect x="54" y="12" width="72.0" height="4" rx="2" opacity="0.45"/><rect x="54" y="24" width="90" height="4" rx="2" opacity="0.45"/><rect x="54" y="36" width="72.0" height="4" rx="2" opacity="0.45"/><rect x="54" y="48" width="90" height="4" rx="2" opacity="0.45"/><rect x="0" y="82" width="160" height="18" rx="0" opacity="0.14"/><rect x="5" y="88" width="18" height="7" rx="3" opacity="0.9" fill="var(--c-accl, var(--c-acc))"/><rect x="28" y="88" width="12" height="7" rx="2" opacity="0.3"/><rect x="43" y="88" width="12" height="7" rx="2" opacity="0.3"/><rect x="58" y="88" width="12" height="7" rx="2" opacity="0.3"/><rect x="73" y="88" width="12" height="7" rx="2" opacity="0.3"/><rect x="88" y="88" width="12" height="7" rx="2" opacity="0.3"/></g></svg><span><input type="radio" name="layout" value="classic"><b>元のデザイン</b></span><small>刷新する前の画面</small></label>
+                <label><svg viewBox="0 0 160 100" aria-hidden="true"><g fill="var(--c-t1)"><rect x="0" y="0" width="14" height="84" rx="0" opacity="0.12"/><rect x="3" y="8" width="8" height="6" rx="3" opacity="0.9" fill="var(--c-accl, var(--c-acc))"/><rect x="4" y="22" width="6" height="5" rx="2" opacity="0.35"/><rect x="4" y="34" width="6" height="5" rx="2" opacity="0.35"/><rect x="4" y="46" width="6" height="5" rx="2" opacity="0.35"/><rect x="14" y="0" width="146" height="12" rx="0" opacity="0.08"/><rect x="18" y="18" width="36" height="60" rx="2" opacity="0.16"/><rect x="62" y="22" width="68.8" height="4" rx="2" opacity="0.45"/><rect x="62" y="34" width="86" height="4" rx="2" opacity="0.45"/><rect x="62" y="46" width="68.8" height="4" rx="2" opacity="0.45"/><rect x="62" y="58" width="86" height="4" rx="2" opacity="0.45"/><rect x="0" y="84" width="160" height="16" rx="0" opacity="0.14"/><rect x="5" y="88" width="18" height="8" rx="4" opacity="0.9" fill="var(--c-accl, var(--c-acc))"/><rect x="30" y="90" width="110" height="4" rx="2" opacity="0.3"/></g></svg><span><input type="radio" name="layout" value="m3"><b>Google 風</b></span><small>左端に細い切り替え、下に全幅の再生欄</small></label>
+                <label><svg viewBox="0 0 160 100" aria-hidden="true"><g fill="var(--c-t1)"><rect x="4" y="4" width="42" height="92" rx="8" opacity="0.14"/><rect x="8" y="10" width="34" height="7" rx="3" opacity="0.3"/><rect x="10" y="12" width="3" height="3" rx="1" opacity="0.95" fill="var(--c-accl, var(--c-acc))"/><rect x="10" y="22" width="24" height="3" rx="2" opacity="0.4"/><rect x="10" y="30" width="24" height="3" rx="2" opacity="0.4"/><rect x="10" y="38" width="24" height="3" rx="2" opacity="0.4"/><rect x="10" y="52" width="28" height="3" rx="2" opacity="0.25"/><rect x="10" y="60" width="28" height="3" rx="2" opacity="0.25"/><rect x="10" y="68" width="28" height="3" rx="2" opacity="0.25"/><rect x="10" y="76" width="28" height="3" rx="2" opacity="0.25"/><rect x="54" y="6" width="40" height="5" rx="2" opacity="0.7"/><rect x="122" y="5" width="32" height="7" rx="3.5" opacity="0.2"/><rect x="54" y="22" width="73.60000000000001" height="4" rx="2" opacity="0.45"/><rect x="54" y="34" width="92" height="4" rx="2" opacity="0.45"/><rect x="54" y="46" width="73.60000000000001" height="4" rx="2" opacity="0.45"/><rect x="54" y="58" width="92" height="4" rx="2" opacity="0.45"/><rect x="52" y="82" width="102" height="14" rx="7" opacity="0.18"/><rect x="56" y="85" width="16" height="8" rx="4" opacity="0.9" fill="var(--c-accl, var(--c-acc))"/><rect x="78" y="88" width="68" height="3" rx="2" opacity="0.35"/></g></svg><span><input type="radio" name="layout" value="apple"><b>Apple 風</b></span><small>浮いたサイドバーやタブと、カプセル形のボタン</small></label>
+            </div>
+            <div class="help">選ぶとすぐに変わります。曲・色のテーマ・操作パネルは変わりません。この端末だけの設定です。</div>
+            <div class="modal-actions"><button class="tool-btn" id="layout-close">閉じる</button></div>
+        </div>
+    </div>
 
     <div class="modal-back" id="remote-modal" hidden>
         <div class="modal">
@@ -7027,11 +7199,15 @@ const TOUCH_TABS = [
 function m3On() { return document.documentElement.classList.contains('m3'); }
 
 // 文字の大きさと角の丸みを、決めた段階 (DESIGN.md) にそろえる。元の値は覚えておき、以前の画面では戻す
-const M3_FONT = [12, 14, 16, 22, 24, 28], M3_RADIUS = [0, 4, 8, 12, 16, 20, 28];
+const SCALES = {
+    m3: { font: [12, 14, 16, 22, 24, 28], radius: [0, 4, 8, 12, 16, 20, 28] },
+    apple: { font: TABLET ? [11, 12, 13, 15, 16, 17, 20, 22, 28] : [11, 12, 13, 15, 17, 22, 26], radius: [0, 6, 10, 14, 18, 22, 30] },
+};
 const m3Snapped = [];
-function m3Scale(on) {
-    if (!on) { for (const [st, prop, old] of m3Snapped.splice(0)) st.setProperty(prop, old[0], old[1]); return; }
-    if (m3Snapped.length) return;
+function m3Scale(layout) {
+    for (const [st, prop, old] of m3Snapped.splice(0).reverse()) st.setProperty(prop, old[0], old[1]);
+    if (!SCALES[layout]) return;
+    const { font, radius } = SCALES[layout];
     const near = (list, v) => list.reduce((a, b) => (Math.abs(b - v) <= Math.abs(a - v) ? b : a));
     const set = (st, prop, value) => {
         const old = [st.getPropertyValue(prop), st.getPropertyPriority(prop)];
@@ -7046,10 +7222,10 @@ function m3Scale(on) {
             if (!st) continue;
             if (/\.cp-(?!head)|#touch-panel|#ft-pad|\.tps?\b|\.tps?-/.test(r.selectorText)) continue;  // 譜面とタブレットの操作パネルは以前のまま
             const f = st.fontSize.match(/^([\d.]+)(rem|px)$/);
-            if (f && Number(f[1])) set(st, 'font-size', near(M3_FONT, f[1] * (f[2] === 'rem' ? 16 : 1)) / 16 + 'rem');
+            if (f && Number(f[1])) set(st, 'font-size', near(font, f[1] * (f[2] === 'rem' ? 16 : 1)) / 16 + 'rem');
             for (const c of ['top-left', 'top-right', 'bottom-right', 'bottom-left']) {
                 const v = st.getPropertyValue(`border-${c}-radius`).match(/^([\d.]+)px$/);
-                if (v && v[1] < 100) set(st, `border-${c}-radius`, near(M3_RADIUS, Number(v[1])) + 'px');
+                if (v && v[1] < 100) set(st, `border-${c}-radius`, near(radius, Number(v[1])) + 'px');
             }
         }
     };
@@ -7090,10 +7266,20 @@ function renderM3Side() {
     $('m3-edit').querySelectorAll('button').forEach(b => { b.disabled = locked; });
 }
 
-function applyLayout(on) {
+// Apple 風の切り替え: パソコンはサイドバー、中くらいの幅とタブレットは上の欄の中、スマホの幅はいちばん下
+function placeTabs() {
+    const tabs = document.querySelector('.tabs'), header = document.querySelector('body > header');
+    const top = document.documentElement.classList.contains('apple') && !matchMedia('(max-width:760px)').matches && (TABLET || matchMedia('(max-width:1099px)').matches);
+    if (top === (tabs.parentElement === header)) return;
+    if (top) header.append(tabs); else header.after(tabs);
+}
+
+function applyLayout(layout) {
+    const on = layout !== 'classic';
     document.documentElement.classList.toggle('m3', on);
-    m3Scale(on);
-    $('btn-layout').innerHTML = on ? '↺<span class="lbl"> 以前の画面に戻す</span>' : '✦<span class="lbl"> 新しい画面にする</span>';
+    document.documentElement.classList.toggle('apple', layout === 'apple');
+    m3Scale(layout);
+    placeTabs();
     $('sound-pop').classList.remove('open');
     wavesurfer?.setOptions({ height: on ? 40 : 60 });
     if (!on) $('sec-markers').removeAttribute('style');
@@ -7108,12 +7294,21 @@ function setupLayout() {
     help.innerHTML = `<span class="help-old"></span><details class="m3-only"><summary>「完成済み」とは</summary></details>`;
     help.firstChild.textContent = text;
     help.lastChild.append(text);
+    const cur = () => (!m3On() ? 'classic' : document.documentElement.classList.contains('apple') ? 'apple' : 'm3');
+    const modal = $('layout-modal'), close = () => { modal.hidden = true; $('btn-more').focus(); };
     $('btn-layout').addEventListener('click', () => {
-        const on = !m3On();
-        try { localStorage.setItem('chordai.layout', on ? 'm3' : 'classic'); } catch (e) { /* 覚えられなくても切り替える */ }
-        applyLayout(on);
-        showToast(on ? '新しい画面にしました' : '以前の画面に戻しました');
+        modal.hidden = false;
+        const r = modal.querySelector(`[value=${cur()}]`);
+        r.checked = true;
+        r.focus();
     });
+    modal.addEventListener('change', (e) => {
+        try { localStorage.setItem('chordai.layout', e.target.value); } catch (err) { /* 覚えられなくても切り替える */ }
+        applyLayout(e.target.value);
+    });
+    modal.addEventListener('click', (e) => { if (e.target === modal || e.target.id === 'layout-close') close(); });
+    modal.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') close(); });
+    for (const q of ['(max-width:760px)', '(max-width:1099px)']) matchMedia(q).addEventListener('change', placeTabs);
     for (const id of ['btn-undo', 'btn-redo', 'btn-more']) $(id).setAttribute('aria-label', $(id).title);
     // 同じ働きの元のボタンを押す
     document.addEventListener('click', (e) => {
@@ -7162,7 +7357,7 @@ function setupLayout() {
         e.currentTarget.setAttribute('aria-pressed', String(on));
         if (!on) document.querySelector('#abc-audio .abcjs-midi-start.abcjs-pushed')?.click();  // 鳴っていれば止める
     });
-    applyLayout(m3On());
+    applyLayout(cur());
 }
 
 function setupTablet() {
