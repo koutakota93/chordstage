@@ -42,6 +42,7 @@ button:not(:disabled):active, .filebtn:active { border-radius: 12px; }
 .fchips { gap: 4px; }
 .fchips button { min-height: 48px; border-radius: 12px; box-shadow: none; background-color: var(--s-high); color: var(--fg); }
 .fchips button::before { content: none; }
+#verChips button:not(.on) { background-color: var(--s-highest); } /* ダイアログの面と同じ色にならないように */
 .fchips button.on, .fchips button.on:hover { border-radius: 24px; background-color: var(--sel); color: var(--on-sel); }
 
 /* ======== アーティスト: 頭文字を大きく。選ぶと、丸く弾む ======== */

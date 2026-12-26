@@ -18,7 +18,8 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 // ---------- 設定 ----------
 const DEFAULT_KEYS = { next: ['ArrowRight', 'ArrowDown', 'PageDown', 'Enter', ' '], prev: ['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'], play: [' '], nextSong: [], prevSong: [] };
 const defaults = { autoFit: true, // (文字サイズの固定は、曲ごとに、別に覚える)
-  beatSync: true, beatEm: 2, followTempo: true, rangeOn: true, rangeStyle: 'bracket', colorsByTheme: {}, fontSize: 30, keys: DEFAULT_KEYS, lyricScale: 1, chordScale: 1, colors: {}, custom: null, preset: '', theme: 'dark', beatsPerChord: 4, click: false, tapJump: true, design: '', myDesigns: [] };
+  beatSync: true, beatEm: 2, followTempo: true, rangeOn: true, rangeStyle: 'bracket', colorsByTheme: {}, fontSize: 30, keys: DEFAULT_KEYS, lyricScale: 1, chordScale: 1, colors: {}, custom: null, preset: '', theme: 'dark', beatsPerChord: 4, click: false, tapJump: true, design: '', myDesigns: [],
+  verNames: ['アコースティックバージョン', 'ジャズアレンジバージョン'] };
 let settings = { ...defaults };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('cs.settings') || '{}')); } catch {}
 const MIN_FONT = 4; // 小さい画面(スマホの縦持ちなど)でも、自動幅で全ての行が1段に収まるよう、下限を小さくしてある
@@ -161,6 +162,23 @@ async function loadLibrary() {
   renderTrash();
 }
 const tagsOf = (s) => (s.tags || []).filter(Boolean);
+// ---- 同じ曲の別バージョン: 1つずつが独立した曲(メモ・移調・キーなどは別々)で、verOf(元の曲のid)が同じものを、一覧では1枚にまとめる ----
+const VER_ORIG = 'オリジナル';
+const verKey = (s) => s.verOf || s.id;
+const verLabel = (s) => s.version || VER_ORIG;
+const versionsOf = (s) => songs.filter((x) => verKey(x) === verKey(s)).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+const verName = (s) => (s.version || songs.some((x) => x.id !== s.id && verKey(x) === verKey(s)) ? verLabel(s) : ''); // バージョンが1つだけで、名前もなければ空
+const fullTitle = (s) => (s.title || '無題') + (verName(s) ? '[' + verName(s) + ']' : '');
+const oneEach = (list) => { const seen = new Set(); return list.filter((s) => !seen.has(verKey(s)) && seen.add(verKey(s))); };
+const SHARED = ['title', 'artist', 'tags', 'fav', 'practice']; // 曲としての情報は、どのバージョンも同じにそろえる
+async function shareInfo(s) {
+  for (const x of versionsOf(s)) {
+    if (x.id === s.id || SHARED.every((k) => JSON.stringify(x[k]) === JSON.stringify(s[k]))) continue;
+    SHARED.forEach((k) => { x[k] = s[k]; });
+    x.updatedAt = Date.now();
+    await db.putSong(x);
+  }
+}
 const initialOf = (s) => {
   const c = ((s.title || '').trim()[0] || '#');
   const kana = c.replace(/[ァ-ヶ]/g, (m) => String.fromCharCode(m.charCodeAt(0) - 0x60)); // カタカナ→ひらがな
@@ -197,6 +215,8 @@ function songMeta(s) {
   const f = settings.view.fields;
   const parts = [];
   if (f.artist && s.artist) parts.push(s.artist);
+  const vers = versionsOf(s);
+  if (vers.length > 1) return [...parts, vers.map(verLabel).join('・')].join(' / '); // キーなどはバージョンごとに違うので、選ぶ画面に出す
   if (f.key && s.key) parts.push('Key ' + s.key);
   if (f.capo && s.capo) parts.push('Capo ' + s.capo);
   if (f.bpm && s.bpm) parts.push('BPM ' + s.bpm);
@@ -213,7 +233,9 @@ function songItem(s) {
   const head = el('div', 'songhead');
   head.append(el('b', '', s.title || '無題'));
   if (s.practice) head.append(el('span', 'badge practice', '練習中'));
-  if (settings.view.fields.site) head.append(el('span', 'badge site', siteOf(s)));
+  const nv = versionsOf(s).length;
+  if (nv > 1 || s.version) head.append(el('span', 'badge', nv > 1 ? nv + 'バージョン' : s.version));
+  if (nv < 2 && settings.view.fields.site) head.append(el('span', 'badge site', siteOf(s)));
   box.append(head);
   const m = songMeta(s);
   if (m) box.append(el('small', '', m));
@@ -222,13 +244,14 @@ function songItem(s) {
   menu.type = 'button'; menu.title = 'メニュー';
   menu.onclick = (e) => { e.stopPropagation(); openSongMenu(s); };
   li.append(star, box, menu);
-  li.onclick = () => openSong(s.id);
+  li.onclick = () => openPicked(s);
   return li;
 }
 async function toggleFlag(s, key) {
   s[key] = !s[key];
   s.updatedAt = Date.now();
   await db.putSong(s);
+  await shareInfo(s);
   await loadLibrary();
 }
 // ---- アーティスト一覧 → 曲リスト(Musicアプリ風) ----
@@ -319,7 +342,7 @@ function renderLibrary() {
   document.querySelectorAll('[data-vf]').forEach((c) => { c.checked = !!v.fields[c.dataset.vf]; });
   const list = songs
     .filter((s) => v.filter === 'all' || (v.filter === 'fav' ? s.fav : s.practice))
-    .filter((s) => !q || (s.title + ' ' + (s.artist || '') + ' ' + tagsOf(s).join(' ')).toLowerCase().includes(q))
+    .filter((s) => !q || (s.title + ' ' + (s.artist || '') + ' ' + tagsOf(s).join(' ') + ' ' + (s.version || '')).toLowerCase().includes(q))
     .sort(SORTS[v.sort] || SORTS.updated);
   const inBrowse = v.style === 'browse';
   $('#songsPane').classList.toggle('browsing', inBrowse);
@@ -327,18 +350,19 @@ function renderLibrary() {
   if (inBrowse) {
     ul.className = '';
     $('#browseSongs').append(ul);
-    renderBrowse(list, ul);
+    renderBrowse(oneEach(list), ul);
     $('#emptyMsg').textContent = songs.length ? '' : 'まだ曲がありません。「＋ 曲を追加」からChordWikiのコード譜を貼り付けてください。';
     return;
   }
   if (ul.parentElement !== $('#songsPane')) $('#songsPane').insertBefore(ul, $('#emptyMsg'));
-  if (v.group === 'none') list.forEach((s) => ul.append(songItem(s)));
+  if (v.group === 'none') oneEach(list).forEach((s) => ul.append(songItem(s)));
   else {
     const groups = new Map();
     list.forEach((s) => GROUPS[v.group](s).forEach((g) => { if (!groups.has(g)) groups.set(g, []); groups.get(g).push(s); }));
     [...groups.keys()].sort(ja).forEach((g) => {
-      ul.append(el('li', 'grp', g + '(' + groups.get(g).length + ')'));
-      groups.get(g).forEach((s) => ul.append(songItem(s)));
+      const items = oneEach(groups.get(g));
+      ul.append(el('li', 'grp', g + '(' + items.length + ')'));
+      items.forEach((s) => ul.append(songItem(s)));
     });
   }
   $('#emptyMsg').textContent = songs.length ? (list.length ? '' : '該当する曲がありません') : 'まだ曲がありません。「＋ 曲を追加」からChordWikiのコード譜を貼り付けてください。';
@@ -346,7 +370,7 @@ function renderLibrary() {
 // ---------- 新しい画面(Material 3)だけの部品 ----------
 // 絞り込みは、元の選択欄(select)を正本にして、チップはそれを動かすだけにする
 function syncChips() {
-  document.querySelectorAll('.fchips').forEach((box) => {
+  document.querySelectorAll('.fchips[data-for]').forEach((box) => {
     const sel = $('#' + box.dataset.for);
     if (!box.children.length) [...sel.options].forEach((o) => {
       const b = el('button', '', o.textContent);
@@ -395,19 +419,31 @@ let menuSong = null;
 function openSongMenu(s) {
   menuSong = s;
   $('#smTitle').textContent = s.title || '無題';
-  $('#smMeta').textContent = [s.artist, s.key && 'Key ' + s.key, '出典: ' + siteOf(s)].filter(Boolean).join(' / ');
+  const nv = versionsOf(s).length;
+  $('#smMeta').textContent = [s.artist, ...(nv > 1 ? [nv + 'バージョン'] : [s.version, s.key && 'Key ' + s.key, '出典: ' + siteOf(s)])].filter(Boolean).join(' / ');
+  $('#smVer').classList.toggle('hidden', nv < 2 && !s.version);
   $('#smFav').textContent = s.fav ? '★ お気に入りを解除' : '☆ お気に入りに追加';
   $('#smPractice').textContent = s.practice ? '練習中を解除' : '練習中にする';
   $('#songMenu').showModal();
 }
 const smDo = (fn) => () => { $('#songMenu').close(); fn(menuSong); };
-$('#smOpen').onclick = smDo((s) => openSong(s.id));
+// 1つのバージョンだけを扱う操作は、先にどれかを選んでもらう
+const smDoVer = (hint, fn) => smDo(async (s) => { const v = await pickVersion(s, hint); if (v) fn(v); });
+$('#smOpen').onclick = smDo((s) => openPicked(s));
+$('#smVer').onclick = smDoVer('名前を変えるバージョンを選びます', async (s) => {
+  const name = await askVersion('バージョン名を変更', versionsOf(s).filter((x) => x.id !== s.id), verLabel(s));
+  if (!name) return;
+  s.version = name; s.updatedAt = Date.now();
+  await db.putSong(s);
+  await loadLibrary();
+  toast('バージョン名を「' + name + '」にしました');
+});
 $('#smFav').onclick = smDo((s) => toggleFlag(s, 'fav'));
 $('#smPractice').onclick = smDo((s) => toggleFlag(s, 'practice'));
 $('#smRename').onclick = smDo((s) => openRename(s));
-$('#smSet').onclick = smDo((s) => openAddSet(s));
-$('#smDup').onclick = smDo((s) => dupSong(s));
-$('#smDelete').onclick = smDo((s) => trashSong(s));
+$('#smSet').onclick = smDoVer('セットリストに追加するバージョンを選びます', (s) => openAddSet(s));
+$('#smDup').onclick = smDoVer('複製するバージョンを選びます', (s) => dupSong(s));
+$('#smDelete').onclick = smDoVer('削除するバージョンを選びます', (s) => trashSong(s));
 function openRename(s) {
   menuSong = s;
   $('#rnTitle').value = s.title || '';
@@ -423,12 +459,14 @@ $('#rnSave').onclick = async () => {
   s.tags = parseTags($('#rnTags').value);
   s.updatedAt = Date.now();
   await db.putSong(s);
+  await shareInfo(s);
   $('#renameDlg').close();
   await loadLibrary();
   toast('変更しました');
 };
 async function dupSong(s) {
   const c = JSON.parse(JSON.stringify(s));
+  delete c.verOf; delete c.version; // 複製は、別の曲として扱う
   c.id = uid(); c.title = (c.title || '無題') + '(コピー)'; c.createdAt = c.updatedAt = Date.now();
   await db.putSong(c);
   await loadLibrary();
@@ -440,14 +478,14 @@ async function trashSong(s) {
   s.updatedAt = Date.now();
   await db.putSong(s);
   await loadLibrary();
-  toast('「' + (s.title || '無題') + '」を削除した曲に移しました');
+  toast('「' + fullTitle(s) + '」を削除した曲に移しました');
 }
 async function restoreSong(s) {
   delete s.deletedAt;
   s.updatedAt = Date.now();
   await db.putSong(s);
   await loadLibrary();
-  toast('「' + (s.title || '無題') + '」を元に戻しました');
+  toast('「' + fullTitle(s) + '」を元に戻しました');
 }
 // 完全に削除(元に戻せない)。ほかの端末にも「削除」が伝わる
 async function deleteSongById(id) {
@@ -467,7 +505,7 @@ function renderTrash() {
   trash.forEach((s) => {
     const li = el('li');
     const box = el('div', 'grow');
-    box.append(el('b', '', s.title || '無題'));
+    box.append(el('b', '', fullTitle(s)));
     box.append(el('small', '', [s.artist, '削除: ' + new Date(s.deletedAt).toLocaleDateString('ja-JP')].filter(Boolean).join(' / ')));
     li.append(box);
     const back = el('button', '', '戻す');
@@ -476,7 +514,7 @@ function renderTrash() {
     const gone = el('button', 'danger', '完全に削除');
     gone.type = 'button';
     gone.onclick = async () => {
-      if (!confirm('「' + (s.title || '無題') + '」を完全に削除します。元に戻せません。よろしいですか?')) return;
+      if (!confirm('「' + fullTitle(s) + '」を完全に削除します。元に戻せません。よろしいですか?')) return;
       await deleteSongById(s.id);
       await loadLibrary();
       toast('完全に削除しました');
@@ -626,7 +664,7 @@ function renderSetView() {
     li.append(el('span', 'no', String(i + 1)));
     const box = el('div', 'grow');
     box.append(el('b', '', song.title));
-    const m = [song.artist, song.key && 'Key ' + song.key].filter(Boolean).join(' / ');
+    const m = [verName(song), song.artist, song.key && 'Key ' + song.key].filter(Boolean).join(' / ');
     if (m) box.append(el('small', '', m));
     li.append(box);
     const mk = (label, title, fn, cls) => {
@@ -790,7 +828,7 @@ let memPicked = new Set();
 function openSongMembers(ids) {
   memTargets = ids;
   const set = setlists.find((x) => x.id === curSetId);
-  const names = ids.map((id) => (songs.find((x) => x.id === id) || {}).title).filter(Boolean);
+  const names = ids.map((id) => songs.find((x) => x.id === id)).filter(Boolean).map(fullTitle);
   $('#mdTitle').textContent = ids.length > 1 ? '選んだ' + ids.length + '曲の担当' : '「' + names[0] + '」の担当';
   $('#mdHint').textContent = ids.length > 1 ? 'メンバー表から選んだ人を、選んだすべての曲に設定します(曲ごとの既存の指定は置き換わります)。' : 'メンバー表から、この曲の担当をタップして選びます(同じパートで複数人も選べます)。';
   memPicked = new Set(ids.length === 1 ? membersFor(set, ids[0]).map(memKey) : []);
@@ -862,7 +900,7 @@ function openKeyDlg(song) {
   const set = setlists.find((x) => x.id === curSetId);
   const ov = (set.overrides && set.overrides[song.id]) || {};
   keyTr = ov.transpose != null ? ov.transpose : song.transpose || 0;
-  $('#kdSong').textContent = song.title + (song.key ? '(原調 ' + song.key + ')' : '');
+  $('#kdSong').textContent = fullTitle(song) + (song.key ? '(原調 ' + song.key + ')' : '');
   $('#kdCapo').value = ov.capo != null ? ov.capo : song.capo || 0;
   updateKeyDlg();
   $('#keyDlg').showModal();
@@ -944,7 +982,7 @@ async function unstockSong(id) {
 async function dropStock(id) {
   const set = setlists.find((x) => x.id === curSetId);
   const song = songs.find((x) => x.id === id);
-  if (!confirm('「' + (song ? song.title : '') + '」を、保管庫から完全に外します。\nこのセットリスト専用の編集(手書き・省略・キー・担当)も、消えます(曲そのものや、曲のメモは、消えません)。よろしいですか?')) return;
+  if (!confirm('「' + (song ? fullTitle(song) : '') + '」を、保管庫から完全に外します。\nこのセットリスト専用の編集(手書き・省略・キー・担当)も、消えます(曲そのものや、曲のメモは、消えません)。よろしいですか?')) return;
   set.stock = (set.stock || []).filter((x) => x.id !== id);
   if (set.overrides) delete set.overrides[id];
   if (set.songMembers) delete set.songMembers[id];
@@ -962,7 +1000,7 @@ function renderStock(set) {
     const li = el('li');
     const box = el('div', 'grow');
     box.append(el('b', '', song.title));
-    box.append(el('small', '', [song.artist, song.key && 'Key ' + song.key].filter(Boolean).join(' / ')));
+    box.append(el('small', '', [verName(song), song.artist, song.key && 'Key ' + song.key].filter(Boolean).join(' / ')));
     const chips = editSummary(set, e.id);
     if (chips.length) { const r = el('div', 'chiprow'); chips.forEach((c) => r.append(el('span', 'chip', c))); box.append(r); }
     const back = el('button', 'primary', '戻す');
@@ -981,7 +1019,7 @@ async function removeFromSet(songId) {
   const set = setlists.find((x) => x.id === curSetId);
   const song = songs.find((x) => x.id === songId);
   const has = editSummary(set, songId).filter((c) => !c.startsWith('メモ'));
-  if (!confirm('「' + (song ? song.title : '') + '」を、セットリストから外します。' + (has.length ? '\nこのセットリスト専用の編集(' + has.join('・') + ')も、消えます。残したいときは、「保管」を使ってください。' : '') + '\nよろしいですか?')) return;
+  if (!confirm('「' + (song ? fullTitle(song) : '') + '」を、セットリストから外します。' + (has.length ? '\nこのセットリスト専用の編集(' + has.join('・') + ')も、消えます。残したいときは、「保管」を使ってください。' : '') + '\nよろしいですか?')) return;
   set.songIds = set.songIds.filter((id) => id !== songId);
   if (set.overrides) delete set.overrides[songId];
   if (set.songMembers) delete set.songMembers[songId];
@@ -1013,12 +1051,12 @@ function renderPick() {
   const ul = $('#pkList');
   const checked = new Set([...ul.querySelectorAll('input:checked')].map((i) => i.value));
   ul.textContent = '';
-  songs.filter((s) => !set.songIds.includes(s.id) && (!q || (s.title + ' ' + (s.artist || '')).toLowerCase().includes(q))).sort(SORTS.title).forEach((s) => {
+  songs.filter((s) => !set.songIds.includes(s.id) && (!q || (s.title + ' ' + (s.artist || '') + ' ' + verName(s)).toLowerCase().includes(q))).sort(SORTS.title).forEach((s) => {
     const li = el('li');
     const lb = el('label');
     const cb = el('input');
     cb.type = 'checkbox'; cb.value = s.id; cb.checked = checked.has(s.id);
-    lb.append(cb, el('span', '', s.title + (s.artist ? '  — ' + s.artist : '')));
+    lb.append(cb, el('span', '', fullTitle(s) + (s.artist ? '  — ' + s.artist : '')));
     li.append(lb);
     ul.append(li);
   });
@@ -1038,7 +1076,7 @@ $('#pkAdd').onclick = async () => {
 // 曲のメニューから、セットリストへ追加
 function openAddSet(s) {
   menuSong = s;
-  $('#asSong').textContent = '「' + menuSong.title + '」を追加するセットリストを選びます';
+  $('#asSong').textContent = '「' + fullTitle(menuSong) + '」を追加するセットリストを選びます';
   const ul = $('#asList');
   ul.textContent = '';
   setlists.forEach((set) => {
@@ -1202,11 +1240,13 @@ $('#iFile').onchange = async (e) => {
   } catch (err) { toast(err.message || 'ファイルを読み込めませんでした'); }
 };
 // 譜面テキストから曲を保存する(新規 / 既存曲の更新)。成功したら曲を返す
-async function commitSong(raw, meta, old) {
+async function commitSong(raw, meta, old, extra) { // extra: 別バージョンとして足すときの、バージョン名など
   const parsed = parseSong(raw, { title: meta.title, artist: meta.artist });
   const chordCount = parsed.sections.reduce((n, s) => n + s.lines.reduce((m, l) => m + (l.segs ? l.segs.filter((g) => g.chord).length : 0), 0), 0);
   if (!chordCount) { toast('コードを認識できませんでした。形式を確認してください'); return null; }
   const song = {
+    ...old, prevRaw: undefined, // お気に入り・タグ・切り抜き・バージョン名なども、上書きで消さない
+    ...extra,
     id: old ? old.id : uid(),
     title: meta.title || parsed.title || '無題',
     artist: meta.artist || parsed.artist,
@@ -1223,22 +1263,95 @@ async function commitSong(raw, meta, old) {
     updatedAt: Date.now(),
   };
   await db.putSong(song);
+  await shareInfo(song);
   if (repLink) { const e = repList.find((x) => x.id === repLink); if (e) { e.songId = song.id; e.updatedAt = Date.now(); await db.putRep(e); } repLink = null; }
   await loadLibrary();
   toast((old ? '更新しました(' : '保存しました(') + chordCount + ' コード)');
   return song;
 }
-// 同じ曲(同じURL、または、曲名とアーティストが同じ)がすでにあれば、上書きするか確認する。
+// ---- バージョンの選択と、バージョン名 ----
+const dlgResult = (dlg) => new Promise((resolve) => { // dlg.close(値) で返す。取り消し・外側のタップは空
+  dlg.returnValue = '';
+  dlg.showModal();
+  dlg.addEventListener('close', () => resolve(dlg.returnValue === 'cancel' ? '' : dlg.returnValue), { once: true });
+});
+// バージョンが2つ以上ある曲は、どれにするかを選んでもらう(1つなら、そのまま返す)
+async function pickVersion(s, hint) {
+  const vers = versionsOf(s);
+  if (vers.length < 2) return s;
+  $('#vpTitle').textContent = s.title || '無題';
+  $('#vpHint').textContent = hint;
+  $('#vpList').replaceChildren(...vers.map((v) => {
+    const b = el('button');
+    b.type = 'button';
+    b.append(el('b', '', verLabel(v)), el('small', '', [v.key && 'Key ' + v.key, v.capo && 'Capo ' + v.capo, v.bpm && 'BPM ' + v.bpm, siteOf(v)].filter(Boolean).join(' / ')));
+    b.onclick = () => $('#verPickDlg').close(v.id);
+    return b;
+  }));
+  const id = await dlgResult($('#verPickDlg'));
+  return vers.find((v) => v.id === id) || null;
+}
+async function openPicked(s) {
+  const v = await pickVersion(s, 'どのバージョンで開きますか?');
+  if (v) openSong(v.id);
+}
+let verTaken = []; // 同じ曲で、すでに使っているバージョン名
+function askVersion(head, others, initial = '') {
+  verTaken = others.map(verLabel);
+  $('#verHead').textContent = head;
+  $('#verName').value = initial;
+  drawVerChips();
+  return dlgResult($('#verDlg'));
+}
+function drawVerChips() {
+  $('#verChips').replaceChildren(...settings.verNames.map((n) => {
+    const b = el('button', n === $('#verName').value.trim() ? 'on' : '', n);
+    b.type = 'button'; b.setAttribute('aria-pressed', b.classList.contains('on'));
+    b.onclick = () => { $('#verName').value = n; drawVerChips(); };
+    return b;
+  }));
+}
+$('#verName').oninput = drawVerChips;
+$('#verSave').onclick = () => {
+  const name = $('#verName').value.trim();
+  if (!name) return toast('バージョン名を入力するか、一覧から選んでください');
+  if (verTaken.includes(name)) return toast('この曲には「' + name + '」がすでにあります。別の名前にしてください');
+  $('#verDlg').close(name);
+};
+// バージョン名の一覧(プリセット)。設定と一緒に、同期・バックアップされる
+function setVerNames(list) { settings.verNames = list; applySettings(); drawVerNames(); drawVerChips(); }
+function drawVerNames() {
+  $('#vnList').replaceChildren(...settings.verNames.map((n) => {
+    const li = el('li'), del = el('button', 'danger', '削除');
+    del.type = 'button'; del.setAttribute('aria-label', n + ' を一覧から削除');
+    del.onclick = () => setVerNames(settings.verNames.filter((x) => x !== n));
+    li.append(el('span', 'grow', n), del);
+    return li;
+  }));
+}
+$('#verEdit').onclick = $('#btnVerNames').onclick = () => { $('#vnNew').value = ''; drawVerNames(); $('#verNamesDlg').showModal(); };
+$('#vnAdd').onclick = () => {
+  const n = $('#vnNew').value.trim();
+  if (!n) return toast('名前を入力してください');
+  if (settings.verNames.includes(n)) return toast('「' + n + '」はすでに一覧にあります');
+  setVerNames([...settings.verNames, n]);
+  $('#vnNew').value = '';
+};
+// 同じ曲(同じURL、または、曲名とアーティストが同じ)がすでにあれば、上書きするか、別バージョンとして残すかを確認する。
 // 上書きすると、メモ・移調・ハイライトの行数などは、そのまま残る
 let dupResolve = null;
 function askDup(old, incoming) {
   $('#dupMsg').textContent = `「${old.title}」${old.artist ? '(' + old.artist + ')' : ''}は、すでに保存されています(最終更新: ${new Date(old.updatedAt || old.createdAt || Date.now()).toLocaleDateString('ja-JP')})。`;
   $('#dupNew').textContent = incoming.title ? `新しい譜面: ${incoming.title}` : '';
+  const vers = versionsOf(old);
+  $('#dupPickRow').classList.toggle('hidden', vers.length < 2);
+  $('#dupPick').replaceChildren(...vers.map((v) => new Option(verLabel(v), v.id, false, v.id === old.id)));
   $('#dupDlg').showModal();
   return new Promise((resolve) => { dupResolve = resolve; });
 }
 const settleDup = (v) => { const r = dupResolve; dupResolve = null; if ($('#dupDlg').open) $('#dupDlg').close(); if (r) r(v); };
 $('#dupOver').onclick = () => settleDup('overwrite');
+$('#dupVer').onclick = () => settleDup('version');
 $('#dupNewBtn').onclick = () => settleDup('new');
 $('#dupCancel').onclick = () => settleDup('cancel');
 $('#dupDlg').addEventListener('cancel', () => settleDup('cancel'));
@@ -1246,13 +1359,18 @@ $('#dupDlg').addEventListener('close', () => settleDup('cancel'));
 async function saveOrAsk(raw, meta, { onAsk } = {}) {
   const parsed = parseSong(raw, { title: meta.title, artist: meta.artist });
   const probe = { title: meta.title || parsed.title, artist: meta.artist || parsed.artist };
-  const dup = songs.find((x) => (meta.url && x.url === meta.url) || sameSong(probe, x));
+  const dup = (meta.url && songs.find((x) => x.url === meta.url)) || songs.find((x) => sameSong(probe, x)); // 同じURLのバージョンを優先
   if (!dup) return commitSong(raw, meta, null);
   if (onAsk) onAsk(dup);
-  const r = await askDup(dup, probe);
-  if (r === 'cancel') return null;
-  if (r === 'overwrite') return commitSong(raw, { ...meta, title: dup.title, artist: dup.artist, url: meta.url || dup.url }, dup);
-  return commitSong(raw, meta, null);
+  for (;;) { // バージョン名の入力をやめたときは、選ぶ画面に戻る
+    const r = await askDup(dup, probe);
+    if (r === 'cancel') return null;
+    if (r === 'new') return commitSong(raw, meta, null);
+    const share = { ...meta, title: dup.title, artist: dup.artist };
+    if (r === 'overwrite') { const to = versionsOf(dup).find((v) => v.id === $('#dupPick').value) || dup; return commitSong(raw, { ...share, url: meta.url || to.url }, to); }
+    const version = await askVersion('別バージョンとして保存', versionsOf(dup));
+    if (version) return commitSong(raw, share, null, { version, verOf: verKey(dup), tags: dup.tags, fav: dup.fav, practice: dup.practice });
+  }
 }
 $('#iSave').onclick = async () => {
   const raw = $('#iText').value;
@@ -1586,8 +1704,8 @@ function showSyncResult(rep, opt = {}) {
   $('#sdDelTile').classList.toggle('dim', !pend);
   const lists = $('#sdLists');
   lists.textContent = '';
-  chips(lists, '追加された曲', rep.addedSongs.map((x) => x.title), 'add');
-  chips(lists, '更新された曲', rep.updatedSongs.map((x) => x.title), 'upd');
+  chips(lists, '追加された曲', rep.addedSongs.map(fullTitle), 'add');
+  chips(lists, '更新された曲', rep.updatedSongs.map(fullTitle), 'upd');
   chips(lists, '追加されたレパートリー', rep.addedRep.map((x) => x.title), 'add');
   chips(lists, '更新されたレパートリー', rep.updatedRep.map((x) => x.title), 'upd');
   chips(lists, '追加されたセットリスト', rep.addedSets.map((x) => x.name), 'add');
@@ -1601,7 +1719,7 @@ function showSyncResult(rep, opt = {}) {
   $('#sdPendDone').classList.add('hidden');
   const ul = $('#sdPendList');
   ul.textContent = '';
-  [...rep.pendingSongs.map((x) => ({ id: x.id, name: x.title, sub: x.artist || '', kind: '曲' })), ...rep.pendingSets.map((x) => ({ id: x.id, name: x.name, sub: x.songIds.length + '曲のセットリスト', kind: 'セット' }))]
+  [...rep.pendingSongs.map((x) => ({ id: x.id, name: fullTitle(x), sub: x.artist || '', kind: '曲' })), ...rep.pendingSets.map((x) => ({ id: x.id, name: x.name, sub: x.songIds.length + '曲のセットリスト', kind: 'セット' }))]
     .forEach((it) => {
       const li = el('li');
       const lb = el('label');
@@ -1813,7 +1931,7 @@ function renderRep() {
       b.onclick = (ev) => { ev.stopPropagation(); addChartFor(e); };
       li.append(b);
     }
-    li.onclick = () => (song ? openSong(song.id) : openRepEdit(e));
+    li.onclick = () => (song ? openPicked(song) : openRepEdit(e));
     const menu = el('button', 'menubtn', '⋯');
     menu.type = 'button'; menu.title = '変更・削除';
     menu.onclick = (ev) => { ev.stopPropagation(); openRepEdit(e); };
@@ -1871,7 +1989,7 @@ $('#reDelete').onclick = async () => {
 };
 // ライブラリの曲のうち、レパートリーにないものを、まとめて追加する
 $('#repFromLib').onclick = async () => {
-  const add = songs.filter((s) => !repList.some((e) => sameSong(e, s) || e.songId === s.id));
+  const add = oneEach(songs).filter((s) => !repList.some((e) => sameSong(e, s) || versionsOf(s).some((v) => v.id === e.songId)));
   if (!add.length) return toast('ライブラリの曲は、すべてレパートリーにあります');
   if (!confirm('ライブラリの曲のうち、レパートリーにない ' + add.length + '曲を追加します')) return;
   for (const s of add) await db.putRep({ id: uid(), title: s.title, artist: s.artist || '', note: '', songId: s.id, createdAt: Date.now(), updatedAt: Date.now() });
@@ -1904,7 +2022,7 @@ function renderRec() {
     box.append(el('b', '', x.e.title), el('small', '', [x.e.artist, !x.song && 'コード譜なし'].filter(Boolean).join(' ・ ')));
     const acts = el('div', 'recacts');
     const mk = (t, fn) => { const b = el('button', '', t); b.type = 'button'; b.onclick = fn; acts.append(b); };
-    if (x.song) mk('開く', () => { $('#recDlg').close(); openSong(x.song.id); });
+    if (x.song) mk('開く', () => { $('#recDlg').close(); openPicked(x.song); });
     mk('差し替え', () => { const keep = recPicks.filter((y) => y !== x); const at = recPicks.indexOf(x); const [pick] = recPick(1, new Set(recPicks.map((y) => y.e.id))); if (pick) keep.splice(at, 0, pick); recPicks = keep; renderRec(); });
     li.append(box, acts);
     ol.append(li);
@@ -2103,7 +2221,7 @@ async function openSong(id, ctx = null) {
 
 function renderPlayer() {
   $('#pTitle').textContent = cur.title;
-  $('#pMeta').textContent = [cur.artist, cur.key && 'Key ' + (effTranspose() || (cur.accidental || 'auto') !== 'auto' ? transposeChord(cur.key, effTranspose(), cur.accidental || 'auto') + (effTranspose() ? '(原調 ' + cur.key + ')' : '') : cur.key), effCapo() && 'Capo ' + effCapo(), siteOf(cur)].filter(Boolean).join(' / ');
+  $('#pMeta').textContent = [verName(cur), cur.artist, cur.key && 'Key ' + (effTranspose() || (cur.accidental || 'auto') !== 'auto' ? transposeChord(cur.key, effTranspose(), cur.accidental || 'auto') + (effTranspose() ? '(原調 ' + cur.key + ')' : '') : cur.key), effCapo() && 'Capo ' + effCapo(), siteOf(cur)].filter(Boolean).join(' / ');
   const tr = effTranspose();
   buildKeySel(tr);
   document.querySelectorAll('#accGroup button').forEach((b) => b.classList.toggle('on', b.dataset.acc === (cur.accidental || 'auto')));
@@ -2444,7 +2562,7 @@ const next = () => {
   if (!t) return toast('最後です');
   if (armNext) { armNext = false; return gotoSong(1); }
   armNext = true; // 最後の行で、もう一度「次」を押すと次の曲へ(押し間違い防止)
-  toast('最後です。もう一度「次」で次の曲へ: ' + t.title);
+  toast('最後です。もう一度「次」で次の曲へ: ' + fullTitle(t));
   setTimeout(() => { armNext = false; }, 4000);
 };
 const prev = () => {
@@ -3009,6 +3127,7 @@ $('#fSave').onclick = async () => {
     tags: parseTags($('#fTags').value), url: $('#fUrl').value.trim(),
   });
   await persist();
+  await shareInfo(cur);
   $('#infoDlg').close();
   const keep = pos;
   renderPlayer();
@@ -3030,7 +3149,7 @@ const startChordAI = () => {
 };
 $('#fChordAI').onclick = $('#btnChordAI').onclick = startChordAI;
 $('#fDelete').onclick = async () => {
-  if (!confirm('「' + cur.title + '」を削除した曲に移します(あとで戻せます)。よろしいですか?')) return;
+  if (!confirm('「' + fullTitle(cur) + '」を削除した曲に移します(あとで戻せます)。よろしいですか?')) return;
   $('#infoDlg').close();
   const gone = cur;
   goLibrary();
@@ -4353,6 +4472,7 @@ $('#edSave').onclick = async () => {
   cur.title = $('#edTitle').value.trim() || cur.title;
   cur.artist = $('#edArtist').value.trim();
   await persist();
+  await shareInfo(cur);
   $('#editDlg').close();
   await loadLibrary();
   await openSong(cur.id, playCtx); // 同じ曲を、新しい内容で開き直す(画面の位置は、あとで戻す)

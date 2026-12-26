@@ -1034,3 +1034,11 @@ dialog.chordai-dlg .chordai-close { position: fixed; bottom: 10px; left: 10px; z
 .dgmake { display: grid; grid-template-columns: minmax(0, 1fr) 168px; gap: 16px; align-items: start; }
 .dgmake input[type=color] { width: 100%; padding: 4px !important; }
 @media (max-width: 599px) { .dgbar .grow { flex-basis: 100%; } .dggrid { grid-template-columns: 1fr 1fr; gap: 4px; } .dgmake { grid-template-columns: 1fr; } #dgPreview { width: 180px; } }
+
+/* ---- 別バージョン(選ぶ画面・名前の一覧) ---- */
+#vpList button { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; background-color: var(--panel); }
+#vpList small { color: var(--dim); font-weight: 400; }
+#verChips { flex-wrap: wrap; margin: 8px 0 12px; }
+.vnlist { list-style: none; margin: 8px 0; padding: 0; }
+.vnlist li { display: flex; align-items: center; gap: 8px; min-height: 56px; border-bottom: 1px solid var(--line); }
+.vnlist .grow { min-width: 0; overflow-wrap: anywhere; }
