@@ -42,6 +42,8 @@ button:not(:disabled):active, .filebtn:active { border-radius: 12px; }
 .fchips { gap: 4px; }
 .fchips button { min-height: 48px; border-radius: 12px; box-shadow: none; background-color: var(--s-high); color: var(--fg); }
 .fchips button::before { content: none; }
+#verRow button { flex: none; }
+#verRow button:last-child { background-color: transparent; color: var(--accent); }
 #verChips button:not(.on) { background-color: var(--s-highest); } /* ダイアログの面と同じ色にならないように */
 .fchips button.on, .fchips button.on:hover { border-radius: 24px; background-color: var(--sel); color: var(--on-sel); }
 
@@ -91,7 +93,8 @@ dialog[open]:not(.chordai-dlg) { animation: rise var(--spring); }
 .menulist button:not(:disabled):active { border-radius: 28px; }
 
 /* ======== 幅ごとの調整 ======== */
-@media (max-width: 839px) { .fchips { flex: 1 1 100%; } .fchips button { flex: 1 1 auto; } }
+@media (max-width: 839px) { .fchips { flex: 1 1 100%; } .fchips button { flex: 1 1 auto; } #verRow { flex: none; } }
+@media (max-width: 599px) { .fchips { flex-wrap: wrap; } .fchips button { padding: 0 12px; } }
 @media (max-width: 760px) {
   #bsHead, #repHead, #library:not(.roomy) :is(#bsHead, #repHead) { padding: 0 0 8px; }
 }

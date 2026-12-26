@@ -40,6 +40,7 @@ export function readable(color, bgs, min) {
 
 // ---- 一覧 ----
 // s: 背景 [色相, 色の濃さ] / a: 大事なボタン / b: 選択中 / hl: 譜面のハイライト / c: コード(数字は色相。自分で作ったものは #rrggbb)
+// metal: メタリックの質感(css/metal.css)を付ける / rainbow: 模様と光の帯を虹色にする
 // mode: 最初の明るさ / v: 鮮やかさの倍率 / soft: 淡い色 / deep: 背景をより暗く
 const D = (cat, mode, rows, more = {}) => rows.map(([id, name, s, a, b, hl, c, x]) => ({ id, name, cat, mode, s, a, b, hl, c, ...more, ...x }));
 export const DESIGNS = [
@@ -56,6 +57,11 @@ export const DESIGNS = [
     ['neon-blue', 'ネオンブルー', [260, 1], 215, 255, 205, 330], ['synthwave', 'シンセウェーブ', [295, 1.4], 340, 290, 60, 195],
     ['laser', 'レーザー', [20, 0.7], 27, 10, 110, 40], ['miami', 'マイアミナイト', [245, 1.2], 0, 195, 5, 190], ['cyber', 'サイバー', [100, 0.4], 108, 200, 108, 200],
   ], { deep: true, v: 1.2 }),
+  ...D('メタリック', 'dark', [
+    ['m-copper', 'リキッドカッパー', [40, 0.25], 60, 45, 75, 65], ['m-steel', 'ブルースチール', [270, 0.35], 262, 265, 225, 245],
+    ['m-emerald', 'エメラルドクローム', [190, 0.3], 172, 178, 160, 185], ['m-titanium', 'チタン', [265, 0.2], 250, 260, 240, 230, { v: 0.25 }],
+    ['m-rose', 'ローズゴールド', [15, 0.3], 25, 12, 45, 20, { v: 0.6 }], ['m-prism', 'プリズム', [285, 0.25], 200, 300, 185, 330, { rainbow: true }],
+  ], { metal: true, deep: true }),
   ...D('パステル', 'light', [
     ['sakura', '桜', [0, 0.8], 0, 350, 0, 340], ['mint', 'ミント', [165, 0.9], 165, 180, 165, 240],
     ['lavender', 'ラベンダー', [300, 0.9], 300, 280, 300, 275], ['babyblue', 'ベビーブルー', [235, 0.9], 235, 255, 230, 265],
@@ -92,21 +98,22 @@ export function buildDesign(d, theme) {
   const dark = theme !== 'light', [sh, sk] = d.s, v = d.v ?? 1;
   const hue = (x) => (typeof x === 'string' ? toLch(x)[2] : x), sat = (x, C) => (typeof x === 'string' ? Math.min(C, toLch(x)[1]) : C * v);
   const fill = (x, lo = 0.6, hi = 0.88) => (typeof x === 'string' ? x : d.soft ? lch(clamp(0.84, lo, 0.95), 0.1, x) : lch(clamp(cusp(x), lo, hi), 0.21 * v, x)); // 塗り
-  const on = (bg, min = 4.5) => { const [, C, h] = toLch(bg); return readable(lch(0.22, Math.min(C, 0.06), h), bg, min); }; // 塗りの上の文字
+  const on = (bg, min = 4.5) => { const [, C, h] = toLch([].concat(bg)[0]); return readable(lch(0.22, Math.min(C, 0.06), h), bg, min); }; // 塗りの上の文字
   const tone = (x, L, C) => lch(L, sat(x, C), hue(x));
   const S = dark ? { bg: d.deep ? 0.125 : 0.175, panel: d.deep ? 0.165 : 0.21, low: d.deep ? 0.2 : 0.245, high: 0.29, highest: 0.35 } : { bg: 0.95, panel: 0.925, low: 0.99, high: 0.9, highest: 0.865 };
   const K = dark ? { bg: 0.035, panel: 0.04, low: 0.045, high: 0.05, highest: 0.055 } : { bg: 0.03, panel: 0.042, low: 0.008, high: 0.05, highest: 0.06 };
   const face = (k) => lch(S[k], K[k] * sk, sh);
   const bg = face('bg'), panel = face('panel'), low = face('low'), high = face('high'), highest = face('highest'), all = [bg, panel, low, high, highest];
+  if (d.metal && dark) all.push(shine(highest, SHEEN)); // 面の上端の光が重なった所でも読めるように
   const text = (color, min) => readable(color, all, min);
-  const L0 = dark ? 0.82 : 0.5;
-  const pri = fill(d.a), sel = fill(d.b, 0.52), secC = tone(d.b, dark ? 0.47 : 0.8, 0.11), terC = tone(d.c, dark ? 0.4 : 0.86, 0.1), ter = fill(d.b, 0.52), errC = lch(dark ? 0.4 : 0.9, 0.12, 25);
+  const L0 = dark ? 0.82 : 0.5, plate = (c) => (d.metal ? brushed(c) : c);
+  const pri = d.metal && typeof d.a !== 'string' ? lch(dark ? 0.93 : 0.3, 0.012, sh) : fill(d.a), sel = d.metal ? tone(d.b, 0.46, 0.15) : fill(d.b, 0.52), secC = tone(d.b, dark ? 0.47 : 0.8, 0.11), terC = tone(d.c, dark ? 0.4 : 0.86, 0.1), ter = d.metal ? sel : fill(d.b, 0.52), errC = lch(dark ? 0.4 : 0.9, 0.12, 25);
   const fg = text(lch(dark ? 0.96 : 0.22, 0.02 * Math.min(sk, 1), sh), 9), accent = text(tone(d.a, L0, 0.16), 4.5);
   const ui = {
     '--bg': bg, '--s-low': low, '--panel': panel, '--s-high': high, '--s-highest': highest, '--seg': dark ? lch(0.42, 0.06 * sk, sh) : '#ffffff', '--glass': high + 'e6',
     '--fg': fg, '--dim': text(lch(dark ? 0.8 : 0.45, 0.03 * sk, sh), 5), '--outline': readable(lch(0.6, 0.03 * sk, sh), all, 3), '--line': lch(dark ? 0.42 : 0.8, 0.05 * sk, sh),
-    '--accent': accent, '--accent-fg': on(accent), '--pri-c': pri, '--on-pri-c': on(pri), '--sel': sel, '--on-sel': on(sel), '--sec-c': secC, '--on-sec-c': on(secC, 6),
-    '--ter': ter, '--on-ter': on(ter), '--ter-c': terC, '--on-ter-c': on(terC, 6), '--star': text(lch(dark ? 0.85 : 0.55, 0.16, 85), 3),
+    '--accent': accent, '--accent-fg': on(accent), '--pri-c': pri, '--on-pri-c': on(plate(pri)), '--sel': sel, '--on-sel': on(plate(sel)), '--sec-c': secC, '--on-sec-c': on(plate(secC), 6),
+    '--ter': ter, '--on-ter': on(plate(ter)), '--ter-c': terC, '--on-ter-c': on(terC, 6), '--star': text(lch(dark ? 0.85 : 0.55, 0.16, 85), 3),
     '--danger': text(lch(dark ? 0.75 : 0.5, 0.17, 25), 4.5), '--err-c': errC, '--on-err-c': on(errC, 6),
   };
   const paper = dark ? lch(d.deep ? 0.1 : 0.15, 0.035 * sk, sh) : lch(0.985, 0.012 * sk, sh);
@@ -119,7 +126,63 @@ export function buildDesign(d, theme) {
   };
   const memo = lch(dark ? 0.32 : 0.94, 0.06 * v, hue(d.hl));
   Object.assign(ui, { '--memo': memo, '--memo-fg': on(memo, 6), '--yomi': readable(ui['--dim'], paper, 5), '--time': readable(lch(dark ? 0.78 : 0.55, 0.15 * v, 55), paper, 4.5) });
-  return { ui, score };
+  const metal = d.metal && {
+    '--metal-pri': band(brushed(pri)), '--metal-sel': band(brushed(sel)), '--metal-sec': band(brushed(secC)),
+    '--metal-edge': `conic-gradient(from 210deg, ${(d.rainbow ? [330, 250, 190, 150, 90, 30, 330].map((h) => lch(0.8, 0.14, h)) : [0.95, 0.68, 0.36, 0.88, 0.6, 0.34, 0.95].map((L) => tone(d.b, L, L > 0.9 ? 0.03 : 0.12))).join(', ')})`,
+    '--metal-face': `linear-gradient(180deg, rgba(255,255,255,${dark ? SHEEN : 0.75}), rgba(255,255,255,0) ${dark ? 70 : 55}%)`,
+    '--metal-rim': dark ? 'inset 0 0 0 1px rgba(255,255,255,.09), inset 0 1px 0 rgba(255,255,255,.2)' : 'inset 0 0 0 1px rgba(20,20,30,.14), inset 0 1px 0 #fff',
+  };
+  return { ui, score, metal };
+}
+// ---- メタリック ----
+const SHEEN = 0.08; // 面の上端に重ねる白の濃さ
+const shine = (c, a) => '#' + rgbOf(c).map((v) => Math.round(v + (255 - v) * a).toString(16).padStart(2, '0')).join('');
+export function brushed(c) { // 磨いた板の明暗。文字は、このすべての上で読める色にする(中間の明るさでは、読める所まで明暗を弱める)
+  const [L, C, h] = toLch(c);
+  for (let k = 1; k > 0; k -= 0.1) {
+    const list = [0.05, -0.05, 0.02, -0.07].map((x) => lch(clamp(L + x * k, 0, 0.985), C, h));
+    if (['#000000', '#ffffff'].some((t) => list.every((b) => diff(t, b) >= 4.5))) return list;
+  }
+  return [c, c, c, c];
+}
+const band = (list) => `linear-gradient(105deg, ${list[0]}, ${list[1]} 38%, ${list[2]} 62%, ${list[3]})`;
+export const METAL_VARS = ['--metal-pri', '--metal-sel', '--metal-sec', '--metal-edge', '--metal-face', '--metal-rim', '--metal-art', '--metal-ribbon'];
+
+// 液体金属の模様(art)と、上に流れる光の帯(ribbon)を、配色に合わせて描く(画像ファイルは持たない)
+function paint(w, h, pixel) {
+  const cv = document.createElement('canvas'), g = cv.getContext('2d'), img = g.createImageData(cv.width = w, cv.height = h);
+  for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i += 4) { const [r, gg, b, a = 1] = pixel(x / w, y / h); img.data[i] = r; img.data[i + 1] = gg; img.data[i + 2] = b; img.data[i + 3] = a * 255; }
+  g.putImageData(img, 0, 0);
+  return `url("${cv.toDataURL()}")`;
+}
+const ramp = (n, f) => Array.from({ length: n }, (_, i) => rgbOf(f(i / (n - 1))));
+const drawn = new Map();
+export function metalArt(d, theme) {
+  const key = JSON.stringify([d.a, d.b, d.v, d.rainbow, theme]);
+  if (drawn.has(key)) return drawn.get(key);
+  if (drawn.size > 40) drawn.clear();
+  const v = d.v ?? 1, h0 = typeof d.b === 'string' ? toLch(d.b)[2] : d.b, dark = theme !== 'light';
+  // 暗い影 → 金属の色 → 白に近い反射。反射は少し黄色(または水色)に寄せる
+  const metal = (h) => ramp(48, (t) => lch(0.13 + 0.83 * t ** 0.9, 0.2 * v * Math.sin(Math.PI * Math.min(1, t * 0.86 + 0.06)) ** 1.1, h + 45 * t * t));
+  const tones = d.rainbow ? ramp(24, (t) => lch(0.5, 0.1, t * 360)).map((_, i) => metal(i * 15)) : [metal(h0)];
+  const art = paint(224, 224, (x, y) => {
+    let px = x * 2.6 - 1.25, py = y * 2.6 - 1.45;
+    px += 0.2 * Math.sin(2.3 * py + 0.7) + 0.08 * Math.sin(5.1 * py + 2 * px); py += 0.22 * Math.sin(1.9 * px + 1.9) + 0.07 * Math.sin(4.7 * px - 2 * py);
+    const r = Math.hypot(px, py), th = Math.atan2(py, px);
+    const f = 2.5 * Math.sqrt(r + 0.02) + 0.55 * Math.sin(5 * th + 1.6 * r) * Math.exp(-1.1 * r) + 0.16 * Math.sin(3 * px + 2 * py);
+    const p = f - Math.floor(f), t = (0.5 + 0.5 * Math.cos(2 * Math.PI * p)) ** 1.5, glint = 0.45 * Math.exp(-(((p - 0.56) / 0.022) ** 2));
+    const tone = tones[d.rainbow ? Math.floor((f * 0.22 + x * 0.5 + 9) % 1 * 24) : 0];
+    return tone[Math.round(Math.min(1, t + glint) * 47)];
+  });
+  const hues = ramp(256, (t) => lch(dark ? 0.74 : 0.68, 0.19 * Math.max(v, 0.3), d.rainbow ? 310 - 330 * t : h0 - 25 + 70 * t));
+  const ribbon = paint(640, 140, (x, y) => {
+    const mid = 0.74 - 0.52 * Math.exp(-(((x - 0.5) / 0.17) ** 2)) + 0.05 * Math.sin(9 * x), dy = y - mid; // 題名と右のボタンの後ろは避け、中央だけ上に出す
+    const ends = Math.sin(Math.PI * x) ** 0.8 * Math.min(1, (1 - y) * 6) * Math.min(1, y * 8);
+    return [...hues[Math.round(x * 255)], ends * Math.min(1, 0.85 * Math.exp(-Math.abs(dy) * 70) + (dark ? 0.42 : 0.3) * Math.exp(-(dy > 0 ? dy * 4.5 : -dy * 16)))];
+  });
+  const out = { '--metal-art': art, '--metal-ribbon': ribbon };
+  drawn.set(key, out);
+  return out;
 }
 export const UI_VARS = Object.keys(buildDesign(DESIGNS[0], 'dark').ui);
 

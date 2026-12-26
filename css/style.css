@@ -1042,3 +1042,6 @@ dialog.chordai-dlg .chordai-close { position: fixed; bottom: 10px; left: 10px; z
 .vnlist { list-style: none; margin: 8px 0; padding: 0; }
 .vnlist li { display: flex; align-items: center; gap: 8px; min-height: 56px; border-bottom: 1px solid var(--line); }
 .vnlist .grow { min-width: 0; overflow-wrap: anywhere; }
+.vnlist small { display: block; color: var(--dim); }
+.vnlist input { min-height: 48px; padding: 0 12px; border: 1px solid var(--outline, var(--line)); border-radius: 4px; background: transparent; color: var(--fg); font-size: 16px; }
+#verRow { flex-wrap: wrap; margin: 0 0 16px; }

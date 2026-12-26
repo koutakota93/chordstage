@@ -1,0 +1,36 @@
+/* メタリックの質感。アプリデザインの「メタリック」(と、自分で作ってチェックを入れたもの)のときだけ、色の上に重ねる。
+   配置・大きさ・角丸は変えない。譜面の中には付けない。色と模様は js/designs.js が作り、文字は光の重なった所でも読める色になっている */
+
+/* 一覧の上を流れる光の帯 */
+html[data-metal] #library { background: var(--metal-ribbon) 80px 0 / calc(100% - 80px) 140px no-repeat, var(--bg); }
+@media (max-width: 599px) { html[data-metal] #library { background-position: 0 0; background-size: 100% 140px; } }
+
+/* 面: 上端に光、まわりに細い金属の縁 */
+html[data-metal] :is(#songList li.song, #setList li, #svList li, #trashList li, #repList li.rep, #svStockList li, .artist:not(.on), .menulist button, .fchips button:not(.on), .svstock, .tile, .steps, .syncbox),
+html[data-metal] :is(#search, #repSearch) { box-shadow: var(--metal-rim); }
+html[data-metal] :is(#songList li.song, #setList li, #svList li, #trashList li, #repList li.rep, #svStockList li, .artist:not(.on), .menulist button, .fchips button:not(.on), .svstock, .tile, .steps) { background-image: var(--metal-face); }
+html[data-metal] :is(.tabs, #player > .bar, .ctl, .svbar) { background-image: var(--metal-face); box-shadow: var(--metal-rim); }
+html[data-metal] #liveBar, html[data-metal] dialog:not(.chordai-dlg) { background-image: var(--metal-face); box-shadow: var(--metal-rim), var(--elev); }
+html[data-metal] :is(.ctl .big:not(.primary), .ctl .seg2 button:not(.on), #tapTempo, dialog .row:not(.end) > button:not(.primary):not(.on)) { background-image: var(--metal-face); box-shadow: var(--metal-rim); }
+html[data-metal] #search:focus, html[data-metal] #repSearch:focus { box-shadow: 0 0 0 2px var(--accent); }
+
+/* 大事なボタン: 磨いた銀(ライトでは黒い鋼) */
+html[data-metal] :is(button.primary, .transport .primary):not(#btnImport) { background-image: var(--metal-pri); box-shadow: var(--metal-rim); }
+html[data-metal] .ctl:has(#modeAuto.on) .transport .primary { background-image: var(--metal-sec); }
+
+/* 選択中: 色の付いた金属板。大きめのものは、光の当たり方が変わる金属の縁を付ける */
+html[data-metal] :is(.tabs button.on .mi, .dgcats button.on, .dgbar button.on) { background-image: var(--metal-sel); box-shadow: var(--metal-rim); }
+html[data-metal] .ctl .seg2 button.on { background-image: var(--metal-sec); box-shadow: var(--metal-rim); }
+html[data-metal] #library .artists > .artist.on, html[data-metal] .fchips button.on { position: relative; background-image: var(--metal-sel); box-shadow: none; }
+@supports (mask-composite: exclude) { /* 切り抜けないブラウザでは、縁の色が文字を隠すので付けない */
+html[data-metal] #library .artists > .artist.on::after, html[data-metal] .fchips button.on::after { content: ''; position: absolute; inset: 0; padding: 2px; border-radius: inherit; background: var(--metal-edge); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); pointer-events: none; }
+}
+html[data-metal] #fab:not(.run) { background-image: var(--metal-sel); box-shadow: var(--metal-rim), var(--elev); }
+
+/* 曲を追加: 液体金属の板に、白い丸のボタン */
+html[data-metal] #library #btnImport { background: var(--metal-art) 30% 35% / 150px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.3), 0 4px 24px color-mix(in srgb, var(--sel) 45%, transparent); transition: background-position 500ms ease-out, border-radius var(--spring); }
+html[data-metal] #library #btnImport:is(:hover, :active) { background-position: 65% 70%; }
+html[data-metal] #library #btnImport .mi { box-sizing: border-box; width: 32px; height: 32px; padding: 5px; border-radius: 50%; background: #fafafc; color: #16161a; }
+
+/* 一覧の見本 */
+#designDlg .dgp.metal .dgt { height: 48px; box-sizing: border-box; align-items: flex-end; background: var(--metal-art) 50% 40% / 170px; }

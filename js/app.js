@@ -4,7 +4,7 @@ import * as db from './db.js';
 import { rinneToText } from './sites.js';
 import * as drive from './drive.js';
 import { parseTable, sameSong } from './repertoire.js';
-import { DESIGNS, UI_VARS, buildDesign, guardScore, contrast, rgbOf, toLch } from './designs.js';
+import { DESIGNS, UI_VARS, METAL_VARS, buildDesign, metalArt, guardScore, contrast, rgbOf, toLch } from './designs.js';
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => {
@@ -76,6 +76,9 @@ function applySettings() {
   const root = document.documentElement, d = designOf(settings.design), built = d && buildDesign(d, settings.theme);
   const put = (v, c) => { if (c) root.style.setProperty(v, c); else root.style.removeProperty(v); };
   root.toggleAttribute('data-design', !!built);
+  const metal = built && built.metal && { ...built.metal, ...metalArt(d, settings.theme) };
+  root.toggleAttribute('data-metal', !!metal);
+  METAL_VARS.forEach((v) => put(v, metal && metal[v]));
   [...UI_VARS, '--hl-yomi', '--hl-time', '--hl-rng-a', '--hl-rng-b'].forEach((v) => put(v, built && built.ui[v]));
   Object.entries(COLOR_VARS).forEach(([k, v]) => put(v, (settings.colors && settings.colors[k]) || (built && built.score[k])));
   // 色を変えているときは、ハイライトや背景に文字が紛れないよう、足りない分だけ明るさを直す
@@ -170,6 +173,14 @@ const versionsOf = (s) => songs.filter((x) => verKey(x) === verKey(s)).sort((a, 
 const verName = (s) => (s.version || songs.some((x) => x.id !== s.id && verKey(x) === verKey(s)) ? verLabel(s) : ''); // バージョンが1つだけで、名前もなければ空
 const fullTitle = (s) => (s.title || '無題') + (verName(s) ? '[' + verName(s) + ']' : '');
 const oneEach = (list) => { const seen = new Set(); return list.filter((s) => !seen.has(verKey(s)) && seen.add(verKey(s))); };
+// 曲で使っているバージョン名と曲数(元の譜面の「オリジナル」は除く)。並びは、登録した一覧の順
+function usedVers() {
+  const m = new Map(settings.verNames.map((n) => [n, 0]));
+  songs.forEach((s) => { if (s.version && s.version !== VER_ORIG) m.set(s.version, (m.get(s.version) || 0) + 1); });
+  return [...m].filter(([, n]) => n);
+}
+const verSel = () => (settings.view.filter === 'ver' && songs.some((s) => s.version === settings.view.ver) ? settings.view.ver : ''); // 絞り込み中のバージョン名
+const versHere = (s) => (verSel() ? [s] : versionsOf(s)); // バージョンで絞り込んでいるときは、そのバージョンだけの曲として扱う
 const SHARED = ['title', 'artist', 'tags', 'fav', 'practice']; // 曲としての情報は、どのバージョンも同じにそろえる
 async function shareInfo(s) {
   for (const x of versionsOf(s)) {
@@ -215,7 +226,7 @@ function songMeta(s) {
   const f = settings.view.fields;
   const parts = [];
   if (f.artist && s.artist) parts.push(s.artist);
-  const vers = versionsOf(s);
+  const vers = versHere(s);
   if (vers.length > 1) return [...parts, vers.map(verLabel).join('・')].join(' / '); // キーなどはバージョンごとに違うので、選ぶ画面に出す
   if (f.key && s.key) parts.push('Key ' + s.key);
   if (f.capo && s.capo) parts.push('Capo ' + s.capo);
@@ -233,7 +244,7 @@ function songItem(s) {
   const head = el('div', 'songhead');
   head.append(el('b', '', s.title || '無題'));
   if (s.practice) head.append(el('span', 'badge practice', '練習中'));
-  const nv = versionsOf(s).length;
+  const nv = versHere(s).length;
   if (nv > 1 || s.version) head.append(el('span', 'badge', nv > 1 ? nv + 'バージョン' : s.version));
   if (nv < 2 && settings.view.fields.site) head.append(el('span', 'badge site', siteOf(s)));
   box.append(head);
@@ -244,7 +255,7 @@ function songItem(s) {
   menu.type = 'button'; menu.title = 'メニュー';
   menu.onclick = (e) => { e.stopPropagation(); openSongMenu(s); };
   li.append(star, box, menu);
-  li.onclick = () => openPicked(s);
+  li.onclick = () => (verSel() ? openSong(s.id) : openPicked(s));
   return li;
 }
 async function toggleFlag(s, key) {
@@ -324,7 +335,7 @@ function renderBrowse(list, ul) {
   back.type = 'button';
   back.onclick = () => { browseOpen = false; popArtist(); renderBrowse(list, ul); };
   const meta = el('div', 'bsmeta');
-  meta.append(el('small', '', browseSel === '__all' ? 'ライブラリ' : 'アーティスト'), el('h2', '', browseSel === '__all' ? 'すべての曲' : browseSel), el('span', '', songsOf.length + '曲'));
+  meta.append(el('small', '', browseSel === '__all' ? 'ライブラリ' : 'アーティスト'), el('h2', '', browseSel === '__all' ? verSel() || 'すべての曲' : browseSel), el('span', '', songsOf.length + '曲'));
   head.append(back, meta);
   $('#browse').style.setProperty('--h', browseSel === '__all' ? 40 : hueOf(browseSel));
   $('#browse').classList.toggle('open', browseOpen);
@@ -338,10 +349,10 @@ function renderLibrary() {
   const ul = $('#songList');
   ul.textContent = '';
   ul.className = v.style === 'standard' ? '' : v.style;
-  $('#vArtistSort').value = v.artistSort || 'name'; $('#vSort').value = v.sort; $('#vGroup').value = v.group; $('#vStyle').value = v.style; $('#vFilter').value = v.filter; syncChips();
+  $('#vArtistSort').value = v.artistSort || 'name'; $('#vSort').value = v.sort; $('#vGroup').value = v.group; $('#vStyle').value = v.style; $('#vFilter').value = v.filter; syncChips(); drawVerRow();
   document.querySelectorAll('[data-vf]').forEach((c) => { c.checked = !!v.fields[c.dataset.vf]; });
   const list = songs
-    .filter((s) => v.filter === 'all' || (v.filter === 'fav' ? s.fav : s.practice))
+    .filter((s) => v.filter === 'all' || (v.filter === 'fav' ? s.fav : v.filter === 'practice' ? s.practice : verSel() ? s.version === verSel() : s.version && s.version !== VER_ORIG))
     .filter((s) => !q || (s.title + ' ' + (s.artist || '') + ' ' + tagsOf(s).join(' ') + ' ' + (s.version || '')).toLowerCase().includes(q))
     .sort(SORTS[v.sort] || SORTS.updated);
   const inBrowse = v.style === 'browse';
@@ -381,6 +392,20 @@ function syncChips() {
     [...box.children].forEach((b) => { const on = b.dataset.v === sel.value; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   });
 }
+// 絞り込みの「バージョン」: 選ぶと、下にバージョン名が並ぶ。名前を選ぶと、そのバージョンの曲だけになり、そのまま開ける
+function drawVerRow() {
+  const used = usedVers(), on = settings.view.filter === 'ver', sel = verSel();
+  $('.fchips[data-for=vFilter] [data-v=ver]').classList.toggle('hidden', !used.length && !on);
+  $('#verRow').classList.toggle('hidden', !on);
+  const mk = (label, fn, active) => { const b = el('button', active ? 'on' : '', label); b.type = 'button'; if (active != null) b.setAttribute('aria-pressed', active); b.onclick = fn; return b; };
+  $('#verRow').replaceChildren(...used.map(([n, c]) => mk(n + ' ' + c, () => {
+    settings.view.ver = n === sel ? '' : n;
+    browseSel = '__all';
+    if (settings.view.ver && !browseOpen) { browseOpen = true; pushArtist(); } // 幅が狭いときも、すぐ曲の一覧を出す
+    applySettings();
+    renderLibrary();
+  }, n === sel)), mk('名前を編集', openVerNames));
+}
 document.querySelectorAll('.tunebtn').forEach((b) => { b.onclick = () => b.setAttribute('aria-expanded', $('#' + b.dataset.pane).classList.toggle('tools-open')); });
 $('#btnLibMenu').onclick = () => $('#libMenu').showModal();
 Object.entries({ lmBackup: openBackup, lmRefresh: refreshApp, lmTheme: () => $('.themebtn').click(), lmUi: () => openDesigns() })
@@ -388,6 +413,7 @@ Object.entries({ lmBackup: openBackup, lmRefresh: refreshApp, lmTheme: () => $('
 $('#search').oninput = renderLibrary;
 ['vArtistSort', 'repArtistSort'].forEach((id) => $('#' + id).addEventListener('change', () => { settings.view.artistSort = $('#' + id).value; applySettings(); renderLibrary(); renderRep(); }));
 ['vSort', 'vGroup', 'vStyle', 'vFilter'].forEach((id) => $('#' + id).addEventListener('change', () => {
+  if (id === 'vFilter') settings.view.ver = '';
   settings.view[{ vSort: 'sort', vGroup: 'group', vStyle: 'style', vFilter: 'filter' }[id]] = $('#' + id).value;
   applySettings();
   renderLibrary();
@@ -419,7 +445,7 @@ let menuSong = null;
 function openSongMenu(s) {
   menuSong = s;
   $('#smTitle').textContent = s.title || '無題';
-  const nv = versionsOf(s).length;
+  const nv = versHere(s).length;
   $('#smMeta').textContent = [s.artist, ...(nv > 1 ? [nv + 'バージョン'] : [s.version, s.key && 'Key ' + s.key, '出典: ' + siteOf(s)])].filter(Boolean).join(' / ');
   $('#smVer').classList.toggle('hidden', nv < 2 && !s.version);
   $('#smFav').textContent = s.fav ? '★ お気に入りを解除' : '☆ お気に入りに追加';
@@ -428,8 +454,8 @@ function openSongMenu(s) {
 }
 const smDo = (fn) => () => { $('#songMenu').close(); fn(menuSong); };
 // 1つのバージョンだけを扱う操作は、先にどれかを選んでもらう
-const smDoVer = (hint, fn) => smDo(async (s) => { const v = await pickVersion(s, hint); if (v) fn(v); });
-$('#smOpen').onclick = smDo((s) => openPicked(s));
+const smDoVer = (hint, fn) => smDo(async (s) => { const v = verSel() ? s : await pickVersion(s, hint); if (v) fn(v); });
+$('#smOpen').onclick = smDo((s) => (verSel() ? openSong(s.id) : openPicked(s)));
 $('#smVer').onclick = smDoVer('名前を変えるバージョンを選びます', async (s) => {
   const name = await askVersion('バージョン名を変更', versionsOf(s).filter((x) => x.id !== s.id), verLabel(s));
   if (!name) return;
@@ -1321,15 +1347,46 @@ $('#verSave').onclick = () => {
 // バージョン名の一覧(プリセット)。設定と一緒に、同期・バックアップされる
 function setVerNames(list) { settings.verNames = list; applySettings(); drawVerNames(); drawVerChips(); }
 function drawVerNames() {
-  $('#vnList').replaceChildren(...settings.verNames.map((n) => {
-    const li = el('li'), del = el('button', 'danger', '削除');
-    del.type = 'button'; del.setAttribute('aria-label', n + ' を一覧から削除');
-    del.onclick = () => setVerNames(settings.verNames.filter((x) => x !== n));
-    li.append(el('span', 'grow', n), del);
+  const count = new Map(usedVers()), names = [...new Set([...settings.verNames, ...count.keys()])]; // 自由入力で付けた名前も、ここで直せる
+  $('#vnList').replaceChildren(...names.map((n) => {
+    const li = el('li'), mk = (label, fn, cls = '') => { const b = el('button', cls, label); b.type = 'button'; b.setAttribute('aria-label', n + ' を' + label); b.onclick = fn; li.append(b); };
+    if (n === vnEditing) {
+      const inp = el('input', 'grow');
+      inp.value = n; inp.maxLength = 40; inp.setAttribute('aria-label', '新しいバージョン名');
+      inp.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) renameVer(n, inp.value.trim()); };
+      li.append(inp);
+      mk('決定', () => renameVer(n, inp.value.trim())); mk('やめる', () => { vnEditing = ''; drawVerNames(); });
+      return li;
+    }
+    const box = el('span', 'grow', n);
+    box.append(el('small', '', count.get(n) ? count.get(n) + '曲' : 'まだ使っていません'));
+    li.append(box);
+    mk('変更', () => { vnEditing = n; drawVerNames(); const i = $('#vnList input'); i.focus(); i.select(); });
+    if (settings.verNames.includes(n)) mk('削除', () => setVerNames(settings.verNames.filter((x) => x !== n)), 'danger');
     return li;
   }));
 }
-$('#verEdit').onclick = $('#btnVerNames').onclick = () => { $('#vnNew').value = ''; drawVerNames(); $('#verNamesDlg').showModal(); };
+// バージョン名を一括で変更する: 一覧の名前と、その名前を付けた曲(削除した曲も)を、まとめて新しい名前にする
+let vnEditing = '';
+async function renameVer(from, to) {
+  if (!to) return toast('名前を入力してください');
+  if (to === from) { vnEditing = ''; return drawVerNames(); }
+  const all = [...songs, ...trash], hit = all.filter((s) => s.version === from);
+  const clash = hit.find((s) => all.some((x) => x.id !== s.id && verKey(x) === verKey(s) && verLabel(x) === to));
+  if (clash) return toast('「' + (clash.title || '無題') + '」には「' + to + '」がすでにあるため、変更できません');
+  if ((settings.verNames.includes(to) || all.some((s) => s.version === to)) && !confirm('「' + to + '」はすでにあります。「' + from + '」をまとめますか?(あとから分けられません)')) return;
+  for (const s of hit) { s.version = to; s.updatedAt = Date.now(); await db.putSong(s); }
+  if (cur && cur.version === from) cur.version = to;
+  if (settings.view.ver === from) settings.view.ver = to;
+  if ($('#verName').value.trim() === from) $('#verName').value = to;
+  verTaken = verTaken.map((n) => (n === from ? to : n));
+  vnEditing = '';
+  await loadLibrary();
+  setVerNames([...new Set(settings.verNames.map((n) => (n === from ? to : n)))]);
+  toast('「' + to + '」に変更しました' + (hit.length ? '(' + hit.length + '曲)' : ''));
+}
+$('#verEdit').onclick = $('#btnVerNames').onclick = openVerNames;
+function openVerNames() { vnEditing = ''; $('#vnNew').value = ''; drawVerNames(); $('#verNamesDlg').showModal(); }
 $('#vnAdd').onclick = () => {
   const n = $('#vnNew').value.trim();
   if (!n) return toast('名前を入力してください');
@@ -3290,6 +3347,7 @@ function designCard(d) {
   const line = (cls, ch, ly) => { const l = el('span', 'dgl ' + cls); l.append(el('b', '', ch), el('span', '', ly)); return l; };
   const top = el('span', 'dgt'); top.append(el('i', 'm'), el('i', 's'), el('i', 'r'));
   const sc = el('span', 'dgs'); sc.append(line('cur', 'C G', 'あさのひかり'), line('', 'Am F', 'ゆめのつづき'));
+  if (d.metal) { p.classList.add('metal'); p.style.setProperty('--metal-art', metalArt(d, d.mode)['--metal-art']); }
   p.append(top, sc); p.setAttribute('aria-hidden', 'true');
   b.append(p, el('span', 'dgn', d.name));
   b.onclick = () => { setDesign(d.id); renderDesigns(); };
@@ -3320,12 +3378,13 @@ $('#dgStd').onclick = () => { setDesign(''); renderDesigns(); };
 // 自分で作る: 5つの色を選ぶと、残りの色と、文字の色は自動で決まる
 const myDraft = () => {
   const v = (k) => $(`[data-dk=${k}]`).value, [L, C, h] = toLch(v('s'));
-  return { id: 'my-' + uid(), name: $('#dgName').value.trim() || '自分のデザイン', cat: '自分で作った', mode: L > 0.55 ? 'light' : 'dark', s: [Math.round(h), Math.min(2.4, C / 0.035)], a: v('a'), b: v('b'), hl: v('hl'), c: v('c') };
+  return { id: 'my-' + uid(), name: $('#dgName').value.trim() || '自分のデザイン', cat: '自分で作った', mode: L > 0.55 ? 'light' : 'dark', s: [Math.round(h), Math.min(2.4, C / 0.035)], a: v('a'), b: v('b'), hl: v('hl'), c: v('c'), metal: $('#dgMetal').checked };
 };
 const drawDraft = () => { const c = designCard(myDraft()); c.onclick = null; c.tabIndex = -1; $('#dgPreview').replaceChildren(c); };
 $('#dgMake').addEventListener('toggle', () => { // いまの配色を、出発点にする
   if (!$('#dgMake').open) return;
   Object.entries({ s: '--bg', a: '--pri-c, var(--accent)', b: '--sel, var(--chord)', hl: '--hl', c: '--chord' }).forEach(([k, v]) => { $(`[data-dk=${k}]`).value = cssHex(v); });
+  $('#dgMetal').checked = !!(designOf(settings.design) || {}).metal;
   drawDraft();
 });
 $('#dgMake').addEventListener('input', drawDraft);

@@ -9,6 +9,7 @@
 <link rel="icon" href="icons/icon-192.png">
 <style>@import url("css/style.css") layer(base); @import url("css/m3.css") layer(m3);</style>
 <link rel="stylesheet" href="css/expressive.css">
+<link rel="stylesheet" href="css/metal.css">
 </head>
 <body>
 
@@ -26,6 +27,7 @@
   <div class="libbody">
     <div id="songsPane">
       <div class="searchrow"><input id="search" type="search" placeholder="曲名・アーティスト・タグで検索"><div class="fchips" data-for="vFilter" role="group" aria-label="絞り込み"></div><button type="button" class="tunebtn" data-pane="songsPane" aria-expanded="false" aria-label="並び順と表示" title="並び順と表示"><svg class="mi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button></div>
+      <div id="verRow" class="fchips hidden" role="group" aria-label="バージョンで絞り込み"></div>
       <div class="libtools">
         <label>並び順<select id="vSort">
           <option value="updated">更新が新しい順</option><option value="created">追加が新しい順</option>
@@ -37,7 +39,7 @@
           <option value="key">キー</option><option value="site">出典サイト</option><option value="tags">タグ</option><option value="status">印(お気に入り/練習中)</option>
         </select></label>
         <label>絞り込み<select id="vFilter">
-          <option value="all">すべて</option><option value="fav">★ お気に入り</option><option value="practice">練習中</option>
+          <option value="all">すべて</option><option value="fav">★ お気に入り</option><option value="practice">練習中</option><option value="ver">バージョン</option>
         </select></label>
         <label>表示<select id="vStyle">
           <option value="browse">アーティスト一覧</option><option value="standard">標準</option><option value="compact">コンパクト</option><option value="cards">カード</option>
@@ -238,6 +240,7 @@
         </div>
         <div id="dgPreview"></div>
       </div>
+      <label class="chk"><input type="checkbox" id="dgMetal"> メタリックの質感(金属の縁・光の帯)を付ける</label>
       <label>名前<input id="dgName" maxlength="20" placeholder="自分のデザイン"></label>
       <div class="row"><button type="button" id="dgSave">保存して使う</button></div>
     </details>
@@ -452,7 +455,7 @@
 <dialog id="verNamesDlg">
   <form method="dialog">
     <h3>バージョン名の一覧</h3>
-    <p class="hint">よく使う名前を登録しておくと、別バージョンを保存するときに選べます。ここで消しても、保存済みの曲のバージョン名は変わりません。</p>
+    <p class="hint">別バージョンを保存するときに選べる名前です。「変更」で名前を直すと、その名前を付けた曲もすべて新しい名前になります。「削除」は一覧から消すだけで、曲の名前は変わりません。</p>
     <ul id="vnList" class="vnlist"></ul>
     <label>新しい名前<input id="vnNew" maxlength="40" placeholder="例: ピアノ弾き語りバージョン"></label>
     <div class="row"><button type="button" id="vnAdd">一覧に追加</button></div>
