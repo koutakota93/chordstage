@@ -274,6 +274,8 @@ function avatar(name, cls = '') {
   a.style.setProperty('--h', name === '__all' ? 40 : hueOf(name));
   return a;
 }
+// アーティストを選んだときだけ動かす(検索で描き直すたびに動かないように、終わったら印を外す)。動きの中身は expressive.css
+const pop = (n) => { n.classList.add('pop'); n.addEventListener('animationend', () => n.classList.remove('pop'), { once: true }); };
 function renderBrowse(list, ul) {
   const byArtist = new Map();
   list.forEach((s) => { const a = artistOf(s); if (!byArtist.has(a)) byArtist.set(a, []); byArtist.get(a).push(s); });
@@ -287,7 +289,7 @@ function renderBrowse(list, ul) {
     t.append(el('b', '', label), el('small', '', n + '曲'));
     if (key !== '__all' && needsYomi(key)) t.append(el('em', 'unset', '読み未設定'));
     b.append(avatar(key), t, el('i', 'chev', '›'));
-    b.onclick = () => { browseSel = key; browseOpen = true; pushArtist(); renderBrowse(list, ul); $('#browseSongs').scrollTop = 0; };
+    b.onclick = () => { browseSel = key; browseOpen = true; pushArtist(); renderBrowse(list, ul); $('#browseSongs').scrollTop = 0; pop($('#browse')); };
     return b;
   };
   nav.append(row('__all', 'すべての曲', list.length));
@@ -301,7 +303,8 @@ function renderBrowse(list, ul) {
   const meta = el('div', 'bsmeta');
   meta.append(el('small', '', browseSel === '__all' ? 'ライブラリ' : 'アーティスト'), el('h2', '', browseSel === '__all' ? 'すべての曲' : browseSel), el('span', '', songsOf.length + '曲'));
   head.append(back, avatar(browseSel, 'xl'), meta);
-  head.style.setProperty('--h', browseSel === '__all' ? 40 : hueOf(browseSel));
+  $('#browse').style.setProperty('--h', browseSel === '__all' ? 40 : hueOf(browseSel));
+  $('#browse').classList.toggle('all', browseSel === '__all');
   $('#browse').classList.toggle('open', browseOpen);
   ul.textContent = '';
   songsOf.forEach((s) => ul.append(songItem(s)));
@@ -573,8 +576,9 @@ const setSort = (a, b) => setRank(a) - setRank(b) || (setRank(a) === 0 ? a.date.
 function renderSets() {
   const ul = $('#setList');
   ul.textContent = '';
+  const next = setlists.filter((x) => x.date && daysUntil(x.date) >= 0).sort((x, y) => daysUntil(x.date) - daysUntil(y.date))[0]; // 次の本番(Google版で大きく見せる)
   [...setlists].sort(setSort).forEach((set) => {
-    const li = el('li');
+    const li = el('li', set === next ? 'next' : '');
     const box = el('div', 'grow');
     box.append(el('b', '', set.name));
     const n = set.songIds.filter((id) => songs.some((x) => x.id === id)).length;
@@ -1777,7 +1781,7 @@ function renderRep() {
     t.append(el('b', '', label), el('small', '', n + '曲'));
     if (key !== '__all' && needsYomi(key)) t.append(el('em', 'unset', '読み未設定'));
     b.append(avatar(key), t, el('i', 'chev', '›'));
-    b.onclick = () => { repSel = key; repOpen = true; pushArtist(); renderRep(); $('#repSongs').scrollTop = 0; };
+    b.onclick = () => { repSel = key; repOpen = true; pushArtist(); renderRep(); $('#repSongs').scrollTop = 0; pop($('#repBrowse')); };
     return b;
   };
   nav.append(row('__all', 'すべての曲', list.length));
@@ -1791,7 +1795,8 @@ function renderRep() {
   const meta = el('div', 'bsmeta');
   meta.append(el('small', '', repSel === '__all' ? 'レパートリー' : 'アーティスト'), el('h2', '', repSel === '__all' ? 'すべての曲' : repSel), el('span', '', shown.length + '曲'));
   head.append(back, avatar(repSel, 'xl'), meta);
-  head.style.setProperty('--h', repSel === '__all' ? 40 : hueOf(repSel));
+  $('#repBrowse').style.setProperty('--h', repSel === '__all' ? 40 : hueOf(repSel));
+  $('#repBrowse').classList.toggle('all', repSel === '__all');
   $('#repBrowse').classList.toggle('open', repOpen);
   const ul = $('#repList');
   ul.textContent = '';

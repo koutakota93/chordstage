@@ -1,4 +1,4 @@
-/* Google版(Material 3)。基準は DESIGN.md。Apple版の土台にもなる(apple.css がこの上に重なる)。
+/* Google版と Apple版の土台(Material 3)。基準は DESIGN.md。この上に、Google版は expressive.css、Apple版は apple.css が重なる。
    「元のデザイン」では使わない。@layer m3 に入り、@layer classic(style.css)に必ず勝つ(classic 側の !important を除く) */
 
 /* ======== 色の役割(Material 3 の color roles) ======== */
@@ -9,7 +9,6 @@
   --sec-c: #3c4664; --on-sec-c: #dbe2ff;
   --ter: #d0bcff; --on-ter: #381e72; --ter-c: #4f378b; --on-ter-c: #eaddff;
   --danger: #ffb4ab; --err-c: #93000a; --on-err-c: #ffdad6;
-  --av-bg: 32% 28%; --av-fg: 85% 88%;
   --glow: transparent; --shadow: none; --panel-hi: var(--s-high);
   --elev: 0 1px 3px rgba(0,0,0,.3), 0 4px 8px 3px rgba(0,0,0,.15);
   /* 譜面の色は変えない: 以前の画面と同じ値に固定する(自分で決めた色は、これまでどおり優先される) */
@@ -22,7 +21,6 @@
   --sec-c: #dbe2ff; --on-sec-c: #28324e;
   --ter: #6750a4; --on-ter: #fff; --ter-c: #eaddff; --on-ter-c: #21005d;
   --danger: #ba1a1a; --err-c: #ffdad6; --on-err-c: #410002;
-  --av-bg: 60% 86%; --av-fg: 60% 24%;
   --shadow: none; --score-bg: #fafaf7; --hl: #f59e0b;
 }
 /* 譜面と歌詞の中は、以前の画面の色をそのまま使う */
@@ -91,18 +89,22 @@ input[type=checkbox], input[type=range] { accent-color: var(--accent); }
 /* アーティストと曲 */
 .browse, #library:not(.roomy) .browse { grid-template-columns: minmax(220px, 320px) minmax(0, 1fr); gap: 24px; margin: 0; }
 .artists, .bsongs, #library:not(.roomy) :is(.artists, .bsongs) { border: 0; box-shadow: none; }
-.artists, #library:not(.roomy) .artists { padding: 8px; border-radius: 16px; background: var(--s-low); }
+/* アーティスト: 頭文字ごとに1つのかたまり(外側の角16・内側4・間2)。間は20あけて、見出しを大きくする */
+.artists, #library:not(.roomy) .artists { padding: 0 0 16px; gap: 2px; border-radius: 16px 16px 0 0; background: none; }
 .bsongs, #library:not(.roomy) .bsongs { padding: 0 0 16px; border-radius: 16px 16px 0 0; background: none; }
-.ainit, #library:not(.roomy) .ainit { padding: 12px 12px 4px; font-size: 12px; font-weight: 600; letter-spacing: 0; background: var(--s-low); }
-.artist, .artist:hover, .artist.on { flex: none; min-height: 64px; padding: 8px 12px; gap: 12px; border-radius: 16px; background-color: transparent; color: var(--fg); font-weight: 400; box-shadow: none; }
-#library:not(.roomy) .artist { min-height: 48px; padding: 4px 12px; border-radius: 16px; }
-.artist.on, .artist.on:hover { background: var(--sec-c); color: var(--on-sec-c); }
-.artist .at b, #library:not(.roomy) .artist .at b { font-size: 16px; font-weight: 500; }
-.artist .at small, #library:not(.roomy) .artist .at small { font-size: 12px; line-height: 1.33; color: inherit; opacity: .8; }
-.artist .at em.unset { padding: 0; background: none; color: var(--dim); font-size: 12px; font-weight: 400; }
-.artist .chev, .artist.on .chev { color: inherit; }
-.avatar { background: hsl(var(--h) var(--av-bg)); color: hsl(var(--h) var(--av-fg)); box-shadow: none; text-shadow: none; font-weight: 600; }
-.avatar.xl, #library:not(.roomy) .avatar.xl { width: 56px; height: 56px; border-radius: 16px; font-size: 24px; }
+.ainit, #library:not(.roomy) .ainit { top: 0; padding: 20px 12px 8px; font-size: 16px; line-height: 1.25; font-weight: 700; letter-spacing: 0; color: var(--fg); background: var(--bg); }
+.artist, .artist:hover, #library:not(.roomy) .artist { flex: none; min-height: 56px; padding: 8px 16px; gap: 12px; border-radius: 4px; background-color: var(--s-low); color: var(--fg); font-weight: 400; box-shadow: none; }
+#library:not(.roomy) .artist { min-height: 48px; }
+#library .artists > .artist:is(:first-child, .ainit + .artist) { border-top-left-radius: 16px; border-top-right-radius: 16px; }
+#library .artists > .artist:is(:last-child, :has(+ .ainit)) { border-bottom-left-radius: 16px; border-bottom-right-radius: 16px; }
+#library .artists > .artist.on { border-radius: 16px; background-color: var(--sec-c); color: var(--on-sec-c); }
+.artist .at { flex-direction: row; align-items: center; gap: 12px; }
+.artist .at b, #library:not(.roomy) .artist .at b { flex: 1; min-width: 0; font-size: 16px; font-weight: 500; }
+.artist .at small, #library:not(.roomy) .artist .at small { flex: none; font-size: 14px; line-height: 1.33; color: inherit; opacity: .8; }
+.artist .at em.unset { flex: none; margin: 0; padding: 0; background: none; color: inherit; font-size: 12px; font-weight: 400; }
+.artists:has(.ainit) em.unset { display: none; } /* 見出しに「読み未設定」とあるので、1人ずつには出さない */
+.artist .chev, .artist.on .chev { display: none; color: inherit; } /* 横に曲が出る幅では、矢印はいらない */
+.avatar { display: none; }
 #bsHead, #repHead, #library:not(.roomy) :is(#bsHead, #repHead) { margin: 0; padding: 0 0 12px; gap: 16px; background: var(--bg); border: 0; backdrop-filter: none; }
 .bsmeta small { display: none; }
 .bsmeta h2, #library:not(.roomy) .bsmeta h2 { font-size: 24px; font-weight: 500; }
@@ -112,8 +114,8 @@ input[type=checkbox], input[type=range] { accent-color: var(--accent); }
 /* リスト: 外側の角は16、内側は4、間は2(M3 Lists) */
 #songList, #setList, #svList, #trashList, #repList, #svStockList, #library:not(.roomy) :is(#songList, #repList) { gap: 2px; margin: 0; }
 #songList li.song, #setList li, #svList li, #trashList li, #repList li.rep, #svStockList li, #library:not(.roomy) :is(#songList li.song, #repList li.rep) { border: 0; border-radius: 4px; background: var(--s-low); box-shadow: none; }
-:is(#songList, #setList, #svList, #trashList, #repList, #svStockList) > li:first-child, li.grp + li { border-top-left-radius: 16px !important; border-top-right-radius: 16px !important; }
-:is(#songList, #setList, #svList, #trashList, #repList, #svStockList) > li:is(:last-child, :has(+ li.grp)) { border-bottom-left-radius: 16px !important; border-bottom-right-radius: 16px !important; }
+:is(#songList, #setList, #svList, #trashList, #repList, #svStockList) > li:first-child, li.grp + li { border-top-left-radius: var(--ro, 16px) !important; border-top-right-radius: var(--ro, 16px) !important; }
+:is(#songList, #setList, #svList, #trashList, #repList, #svStockList) > li:is(:last-child, :has(+ li.grp)) { border-bottom-left-radius: var(--ro, 16px) !important; border-bottom-right-radius: var(--ro, 16px) !important; }
 :is(#songList li.song, #setList li, #repList li.rep):hover { background: linear-gradient(color-mix(in srgb, var(--fg) 6%, transparent) 0 0), var(--s-low); }
 #songList li.song:active, #setList li:active { transform: none; }
 #songList li.song { min-height: 72px; padding: 8px 4px; gap: 4px; }
@@ -256,7 +258,7 @@ dialog form > .row.end:last-child button:not(.primary):not(.danger) { background
   #bsHead, #repHead, #library:not(.roomy) :is(#bsHead, #repHead) { padding: 0 0 8px; gap: 12px; }
   .bsback, #library:not(.roomy) .bsback { position: static; width: 48px; min-height: 48px; padding: 0; overflow: hidden; font-size: 0; color: var(--fg); }
   .bsback::before { content: '←'; font-size: 22px; }
-  .avatar.xl, #library:not(.roomy) .avatar.xl { width: 40px; height: 40px; font-size: 18px; border-radius: 12px; }
+  .artist .chev, .artist.on .chev { display: inline; }
   .bsmeta h2, #library:not(.roomy) .bsmeta h2 { font-size: 22px; }
   #svList li { flex-wrap: wrap; }
   #svList li .grow { flex: 1 1 60%; }

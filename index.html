@@ -9,10 +9,12 @@
 <link rel="icon" href="icons/icon-192.png">
 <style>@import url("css/style.css") layer(classic);</style>
 <style id="uiM3">@import url("css/m3.css") layer(m3);</style>
+<link id="uiGoogle" rel="stylesheet" href="css/expressive.css">
 <link id="uiApple" rel="stylesheet" href="css/apple.css">
-<script>/* 画面のデザイン(cs.ui): 元のデザイン = style.css だけ / Google版 = + m3.css / Apple版 = + m3.css + apple.css。クラス m3 は「新しい画面の部品を使う」の印で、Apple版にも付く */
+<script>/* 画面のデザイン(cs.ui): 元のデザイン = style.css だけ / Google版 = + m3.css + expressive.css / Apple版 = + m3.css + apple.css。クラス m3 は「新しい画面の部品を使う」の印で、Apple版にも付く */
 (() => {
   const ui = localStorage.getItem('cs.ui'), off = (id) => { document.getElementById(id).media = 'not all'; };
+  if (ui === 'classic' || ui === 'apple') off('uiGoogle');
   if (ui === 'classic') off('uiM3'); else document.documentElement.classList.add('m3');
   if (ui === 'apple') document.documentElement.classList.add('apple'); else off('uiApple');
 })();</script>
@@ -31,7 +33,7 @@
     <button id="btnSettings" aria-label="設定" title="設定"><span class="classic-only">設定</span><svg class="mi m3-only" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg></button>
     <button id="btnLibMenu" class="m3-only" aria-label="その他" title="その他"><svg class="mi m3-only" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v.01M12 12v.01M12 19v.01" stroke-width="3.5"/></svg></button>
   </header>
-  <div class="tabs"><button id="tabSongs" class="on"><svg class="mi m3-only" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg><span>曲</span></button><button id="tabSets"><svg class="mi m3-only" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h11M4 12h11M4 18h7M17 12v7M17 12l4 2"/><circle cx="15.5" cy="19" r="1.5"/></svg><span>セットリスト</span></button><button id="tabRep"><svg class="mi m3-only" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg><span>レパートリー</span></button><button id="tabTrash"><svg class="mi m3-only" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg><span>削除した曲</span></button></div>
+  <div class="tabs"><button id="tabSongs" class="on"><svg class="mi m3-only" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg><span>コード譜</span></button><button id="tabSets"><svg class="mi m3-only" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h11M4 12h11M4 18h7M17 12v7M17 12l4 2"/><circle cx="15.5" cy="19" r="1.5"/></svg><span>セットリスト</span></button><button id="tabRep"><svg class="mi m3-only" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg><span>レパートリー</span></button><button id="tabTrash"><svg class="mi m3-only" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg><span>削除した曲</span></button></div>
   <div class="libbody">
     <div id="songsPane">
       <div class="searchrow"><input id="search" type="search" placeholder="曲名・アーティスト・タグで検索"><div class="fchips m3-only" data-for="vFilter" role="group" aria-label="絞り込み"></div><button type="button" class="tunebtn m3-only" data-pane="songsPane" aria-expanded="false" aria-label="並び順と表示" title="並び順と表示"><svg class="mi m3-only" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button></div>
@@ -569,7 +571,7 @@
 <dialog id="settingsDlg">
   <form method="dialog">
     <h3>設定</h3>
-    <label>画面のデザイン<select id="sUi"><option value="classic">元のデザイン</option><option value="m3">Google版(Material 3)</option><option value="apple">Apple版(iOS・iPadOS風)</option></select></label>
+    <label>画面のデザイン<select id="sUi"><option value="classic">元のデザイン</option><option value="m3">Google版(Material 3 Expressive)</option><option value="apple">Apple版(iOS・iPadOS風)</option></select></label>
     <label>文字サイズ <output id="oFont"></output><input id="sFont" type="range" min="4" max="60" step="1"></label>
     <label>歌詞の区切りの形<select id="sRangeStyle"></select></label>
     <label class="chk"><input id="sBeatSync" type="checkbox"> リズムの長さで幅を揃える(小節線が行ごとに揃います)</label>
