@@ -1,5 +1,5 @@
-/* Google版と Apple版の土台(Material 3)。基準は DESIGN.md。この上に、Google版は expressive.css、Apple版は apple.css が重なる。
-   「元のデザイン」では使わない。@layer m3 に入り、@layer classic(style.css)に必ず勝つ(classic 側の !important を除く) */
+/* 画面の土台(Material 3)。基準は DESIGN.md。この上に expressive.css が重なる。
+   @layer m3 に入り、@layer base(style.css)に必ず勝つ(base 側の !important を除く) */
 
 /* ======== 色の役割(Material 3 の color roles) ======== */
 :root {
@@ -11,7 +11,7 @@
   --danger: #ffb4ab; --err-c: #93000a; --on-err-c: #ffdad6;
   --glow: transparent; --shadow: none; --panel-hi: var(--s-high);
   --elev: 0 1px 3px rgba(0,0,0,.3), 0 4px 8px 3px rgba(0,0,0,.15);
-  /* 譜面の色は変えない: 以前の画面と同じ値に固定する(自分で決めた色は、これまでどおり優先される) */
+  /* 譜面の色は変えない: 刷新前からの値に固定する(自分で決めた色は、これまでどおり優先される) */
   --score-bg: #0b1020; --hl: #facc15;
 }
 :root[data-theme="light"] {
@@ -23,11 +23,10 @@
   --danger: #ba1a1a; --err-c: #ffdad6; --on-err-c: #410002;
   --shadow: none; --score-bg: #fafaf7; --hl: #f59e0b;
 }
-/* 譜面と歌詞の中は、以前の画面の色をそのまま使う */
+/* 譜面と歌詞の中は、刷新前からの色をそのまま使う */
 html:not([data-design]) :is(#score, #lyricView) { --bg: #0b1020; --panel: #151c30; --fg: #e8ecf5; --dim: #7c87a3; --line: #263049; --accent: #facc15; --accent-fg: #1a1500; }
 :root[data-theme="light"]:not([data-design]) :is(#score, #lyricView) { --bg: #fafaf7; --panel: #ececE6; --fg: #14171f; --dim: #6b7280; --line: #d4d4cc; --accent: #f59e0b; --accent-fg: #1a1100; }
 
-.classic-only { display: none !important; }
 .mi { width: 24px; height: 24px; flex: none; }
 body { letter-spacing: 0; }
 .hint { color: var(--dim); }
@@ -104,7 +103,6 @@ input[type=checkbox], input[type=range] { accent-color: var(--accent); }
 .artist .at em.unset { flex: none; margin: 0; padding: 0; background: none; color: inherit; font-size: 12px; font-weight: 400; }
 .artists:has(.ainit) em.unset { display: none; } /* 見出しに「読み未設定」とあるので、1人ずつには出さない */
 .artist .chev, .artist.on .chev { display: none; color: inherit; } /* 横に曲が出る幅では、矢印はいらない */
-.avatar { display: none; }
 #bsHead, #repHead, #library:not(.roomy) :is(#bsHead, #repHead) { margin: 0; padding: 0 0 12px; gap: 16px; background: var(--bg); border: 0; backdrop-filter: none; }
 .bsmeta small { display: none; }
 .bsmeta h2, #library:not(.roomy) .bsmeta h2 { font-size: 24px; font-weight: 500; }
@@ -283,7 +281,7 @@ dialog form > .row.end:last-child button:not(.primary):not(.danger) { background
   #player > .bar#playerBar #btnAutoFit { width: 54px; min-width: 54px; }
   #player > .bar#playerBar #keySel { width: 88px; min-width: 88px; padding: 0 4px 0 8px; }
 }
-@media (min-width: 761px) and (max-width: 1160px) and (orientation: landscape) { /* 10インチ前後のタブレット: 以前の画面と同じ詰め方で、全部のボタンを1段に収める */
+@media (min-width: 761px) and (max-width: 1160px) and (orientation: landscape) { /* 10インチ前後のタブレット: 幅を詰めて、全部のボタンを1段に収める */
   #player > .bar#playerBar { padding: 4px; }
   #player > .bar#playerBar, .ptools { gap: 0; }
   #player > .bar#playerBar .title { min-width: 56px; }

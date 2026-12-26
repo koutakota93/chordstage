@@ -1,5 +1,5 @@
-/* Google版の仕上げ(Material 3 Expressive)。基準は DESIGN.md。
-   m3.css(@layer m3)の上に重なり、必ず勝つ(下の層の !important を除く)。Apple版では使わない */
+/* 画面の仕上げ(Material 3 Expressive)。基準は DESIGN.md。
+   m3.css(@layer m3)の上に重なり、必ず勝つ(下の層の !important を除く) */
 
 /* ======== 色: 面の差をはっきりさせ、選択中は鮮やかな藍 ======== */
 :root {

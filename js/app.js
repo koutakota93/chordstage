@@ -274,11 +274,6 @@ function updateYomiBtns() {
 function fillArtists(nav, map, row) { updateYomiBtns(); let last = null; orderArtists(map).forEach(({ name, head }) => { if (head && head !== last) { nav.append(el('div', 'ainit', head)); last = head; } nav.append(row(name, name, map.get(name).length)); }); }
 const artistOf = (s) => (s.artist || '').trim() || ARTIST_NONE;
 const hueOf = (t) => { let h = 0; for (const c of t) h = (h * 31 + c.codePointAt(0)) % 360; return h; };
-function avatar(name, cls = '') {
-  const a = el('span', 'avatar ' + cls, name === '__all' ? '♫' : [...name.replace(/^[\s(（]+/, '')][0] || '♪');
-  a.style.setProperty('--h', name === '__all' ? 40 : hueOf(name));
-  return a;
-}
 // アーティストを選んだときだけ動かす(検索で描き直すたびに動かないように、終わったら印を外す)。動きの中身は expressive.css
 const pop = (n) => { n.classList.add('pop'); n.addEventListener('animationend', () => n.classList.remove('pop'), { once: true }); };
 function renderBrowse(list, ul) {
@@ -293,7 +288,7 @@ function renderBrowse(list, ul) {
     const t = el('span', 'at');
     t.append(el('b', '', label), el('small', '', n + '曲'));
     if (key !== '__all' && needsYomi(key)) t.append(el('em', 'unset', '読み未設定'));
-    b.append(avatar(key), t, el('i', 'chev', '›'));
+    b.append(t, el('i', 'chev', '›'));
     b.onclick = () => { browseSel = key; browseOpen = true; pushArtist(); renderBrowse(list, ul); $('#browseSongs').scrollTop = 0; pop($('#browse')); };
     return b;
   };
@@ -307,7 +302,7 @@ function renderBrowse(list, ul) {
   back.onclick = () => { browseOpen = false; popArtist(); renderBrowse(list, ul); };
   const meta = el('div', 'bsmeta');
   meta.append(el('small', '', browseSel === '__all' ? 'ライブラリ' : 'アーティスト'), el('h2', '', browseSel === '__all' ? 'すべての曲' : browseSel), el('span', '', songsOf.length + '曲'));
-  head.append(back, avatar(browseSel, 'xl'), meta);
+  head.append(back, meta);
   $('#browse').style.setProperty('--h', browseSel === '__all' ? 40 : hueOf(browseSel));
   $('#browse').classList.toggle('open', browseOpen);
   ul.textContent = '';
@@ -363,12 +358,8 @@ function syncChips() {
   });
 }
 document.querySelectorAll('.tunebtn').forEach((b) => { b.onclick = () => b.setAttribute('aria-expanded', $('#' + b.dataset.pane).classList.toggle('tools-open')); });
-// 画面のデザインは端末ごとに覚える(同期する設定には入れない)
-function setUi(v) { localStorage.setItem('cs.ui', v); location.reload(); }
-$('#sUi').value = ['apple', 'm3'].find((c) => document.documentElement.classList.contains(c)) || 'classic';
-$('#sUi').onchange = () => setUi($('#sUi').value);
 $('#btnLibMenu').onclick = () => $('#libMenu').showModal();
-Object.entries({ lmBackup: () => $('#btnBackup').click(), lmRefresh: () => refreshApp(), lmTheme: () => $('.themebtn').click(), lmUi: () => openDesigns() })
+Object.entries({ lmBackup: openBackup, lmRefresh: refreshApp, lmTheme: () => $('.themebtn').click(), lmUi: () => openDesigns() })
   .forEach(([id, fn]) => { $('#' + id).onclick = () => { $('#libMenu').close(); fn(); }; });
 $('#search').oninput = renderLibrary;
 ['vArtistSort', 'repArtistSort'].forEach((id) => $('#' + id).addEventListener('change', () => { settings.view.artistSort = $('#' + id).value; applySettings(); renderLibrary(); renderRep(); }));
@@ -1469,12 +1460,12 @@ function updateDriveUi() {
   $('#gdClientId').value = drive.getConfig().clientId || '';
   $('#gdFolder').value = drive.getConfig().folderName || 'ChordStage';
 }
-$('#btnBackup').onclick = () => {
+function openBackup() {
   $('#gdList').textContent = '';
   updateDriveUi();
   $('#backupDlg').showModal();
   if (drive.isConfigured()) drive.loadGis().catch(() => {}); // ポップアップがブロックされないよう、先に読み込んでおく
-};
+}
 $('#gdAuto').onchange = () => { drive.saveConfig({ auto: $('#gdAuto').checked }); updateSyncChip(); if ($('#gdAuto').checked) autoSync('tap'); };
 $('#gdSaveCfg').onclick = () => {
   const id = $('#gdClientId').value.trim();
@@ -1783,7 +1774,7 @@ function renderRep() {
     const t = el('span', 'at');
     t.append(el('b', '', label), el('small', '', n + '曲'));
     if (key !== '__all' && needsYomi(key)) t.append(el('em', 'unset', '読み未設定'));
-    b.append(avatar(key), t, el('i', 'chev', '›'));
+    b.append(t, el('i', 'chev', '›'));
     b.onclick = () => { repSel = key; repOpen = true; pushArtist(); renderRep(); $('#repSongs').scrollTop = 0; pop($('#repBrowse')); };
     return b;
   };
@@ -1797,7 +1788,7 @@ function renderRep() {
   back.onclick = () => { repOpen = false; popArtist(); renderRep(); };
   const meta = el('div', 'bsmeta');
   meta.append(el('small', '', repSel === '__all' ? 'レパートリー' : 'アーティスト'), el('h2', '', repSel === '__all' ? 'すべての曲' : repSel), el('span', '', shown.length + '曲'));
-  head.append(back, avatar(repSel, 'xl'), meta);
+  head.append(back, meta);
   $('#repBrowse').style.setProperty('--h', repSel === '__all' ? 40 : hueOf(repSel));
   $('#repBrowse').classList.toggle('open', repOpen);
   const ul = $('#repList');
@@ -3106,7 +3097,6 @@ async function refreshApp() {
   } catch {}
   location.reload();
 }
-$('#btnRefresh').onclick = refreshApp;
 $('#btnRefresh2').onclick = refreshApp;
 
 const cssHex = (name) => {
