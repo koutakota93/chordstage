@@ -1,5 +1,5 @@
-/* 新しい画面(Material 3)。基準は DESIGN.md。
-   「以前の画面」ではこのファイルを読み込まない。style.css は @layer classic に入れてあるので、ここの指定が必ず勝つ(classic 側の !important を除く) */
+/* Google版(Material 3)。基準は DESIGN.md。Apple版の土台にもなる(apple.css がこの上に重なる)。
+   「元のデザイン」では使わない。@layer m3 に入り、@layer classic(style.css)に必ず勝つ(classic 側の !important を除く) */
 
 /* ======== 色の役割(Material 3 の color roles) ======== */
 :root {
@@ -216,7 +216,7 @@ input[type=checkbox], input[type=range] { accent-color: var(--accent); }
 .lyTools button.on { background-color: var(--sec-c); color: var(--on-sec-c); }
 
 /* ======== ダイアログ ======== */
-dialog { padding: 24px; border: 0; border-radius: 28px; background: var(--s-high); box-shadow: var(--elev); }
+dialog:not(.chordai-dlg) { padding: 24px; border: 0; border-radius: 28px; background: var(--s-high); box-shadow: var(--elev); }
 dialog::backdrop { background: rgba(0,0,0,.5); backdrop-filter: none; }
 dialog h3 { margin: 0 0 16px; font-size: 24px; font-weight: 500; letter-spacing: 0; }
 dialog label { margin: 16px 0; }
@@ -309,6 +309,6 @@ dialog form > .row.end:last-child button:not(.primary):not(.danger) { background
   #library:not(.roomy) #repPane .row { flex-wrap: nowrap; overflow-x: auto; margin: 0 -16px 12px; padding: 0 16px; scrollbar-width: none; }
   #repPane .row button { flex: none; }
   dialog .row > label { min-width: 140px; }
-  dialog { padding: 24px 16px; }
+  dialog:not(.chordai-dlg) { padding: 24px 16px; }
   dialog form > .row.end:last-child { margin: 16px -16px -24px; padding: 12px 16px 24px; }
 }

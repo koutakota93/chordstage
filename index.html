@@ -8,9 +8,14 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <style>@import url("css/style.css") layer(classic);</style>
-<link id="m3css" rel="stylesheet" href="css/m3.css">
-<script>/* 画面のデザイン: 新しい画面(Material 3)は m3.css を重ねる。「以前の画面」では重ねない */
-if (localStorage.getItem('cs.ui') === 'classic') document.getElementById('m3css').disabled = true; else document.documentElement.classList.add('m3');</script>
+<style id="uiM3">@import url("css/m3.css") layer(m3);</style>
+<link id="uiApple" rel="stylesheet" href="css/apple.css">
+<script>/* 画面のデザイン(cs.ui): 元のデザイン = style.css だけ / Google版 = + m3.css / Apple版 = + m3.css + apple.css。クラス m3 は「新しい画面の部品を使う」の印で、Apple版にも付く */
+(() => {
+  const ui = localStorage.getItem('cs.ui'), off = (id) => { document.getElementById(id).media = 'not all'; };
+  if (ui === 'classic') off('uiM3'); else document.documentElement.classList.add('m3');
+  if (ui === 'apple') document.documentElement.classList.add('apple'); else off('uiApple');
+})();</script>
 </head>
 <body>
 
@@ -229,7 +234,7 @@ if (localStorage.getItem('cs.ui') === 'classic') document.getElementById('m3css'
       <button type="button" id="lmBackup">バックアップ / 復元</button>
       <button type="button" id="lmRefresh">アプリを最新の版に更新</button>
       <button type="button" id="lmTheme">ライト / ダークを切り替え</button>
-      <button type="button" id="lmClassic">以前の画面に戻す</button>
+      <button type="button" id="lmUi">画面のデザインを選ぶ</button>
     </div>
     <div class="row end"><button value="close">閉じる</button></div>
   </form>
@@ -564,7 +569,7 @@ if (localStorage.getItem('cs.ui') === 'classic') document.getElementById('m3css'
 <dialog id="settingsDlg">
   <form method="dialog">
     <h3>設定</h3>
-    <label>画面のデザイン<select id="sUi"><option value="m3">新しい画面(Material 3)</option><option value="classic">以前の画面</option></select></label>
+    <label>画面のデザイン<select id="sUi"><option value="classic">元のデザイン</option><option value="m3">Google版(Material 3)</option><option value="apple">Apple版(iOS・iPadOS風)</option></select></label>
     <label>文字サイズ <output id="oFont"></output><input id="sFont" type="range" min="4" max="60" step="1"></label>
     <label>歌詞の区切りの形<select id="sRangeStyle"></select></label>
     <label class="chk"><input id="sBeatSync" type="checkbox"> リズムの長さで幅を揃える(小節線が行ごとに揃います)</label>

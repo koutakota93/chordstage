@@ -358,10 +358,10 @@ function syncChips() {
 document.querySelectorAll('.tunebtn').forEach((b) => { b.onclick = () => b.setAttribute('aria-expanded', $('#' + b.dataset.pane).classList.toggle('tools-open')); });
 // 画面のデザインは端末ごとに覚える(同期する設定には入れない)
 function setUi(v) { localStorage.setItem('cs.ui', v); location.reload(); }
-$('#sUi').value = document.documentElement.classList.contains('m3') ? 'm3' : 'classic';
+$('#sUi').value = ['apple', 'm3'].find((c) => document.documentElement.classList.contains(c)) || 'classic';
 $('#sUi').onchange = () => setUi($('#sUi').value);
 $('#btnLibMenu').onclick = () => $('#libMenu').showModal();
-Object.entries({ lmBackup: () => $('#btnBackup').click(), lmRefresh: () => refreshApp(), lmTheme: () => $('.themebtn').click(), lmClassic: () => setUi('classic') })
+Object.entries({ lmBackup: () => $('#btnBackup').click(), lmRefresh: () => refreshApp(), lmTheme: () => $('.themebtn').click(), lmUi: () => openSettings() })
   .forEach(([id, fn]) => { $('#' + id).onclick = () => { $('#libMenu').close(); fn(); }; });
 $('#search').oninput = renderLibrary;
 ['vArtistSort', 'repArtistSort'].forEach((id) => $('#' + id).addEventListener('change', () => { settings.view.artistSort = $('#' + id).value; applySettings(); renderLibrary(); renderRep(); }));
