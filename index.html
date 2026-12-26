@@ -380,12 +380,12 @@
   <div class="scrow" id="scTools">
     <div class="seg2"><button type="button" data-sc="note">音符</button><button type="button" data-sc="pen">ペン</button><button type="button" data-sc="sel">選択</button><button type="button" data-sc="erase">消しゴム</button></div>
     <button type="button" id="scAlign" title="音符を、拍の長さどおりの間隔に並べ直す">間隔をそろえる</button>
-    <button type="button" id="scPlay" title="書いた楽譜を音で聴く(音符を選んでいるときは、その小節だけ)">▶ 聴く</button>
+    <button type="button" id="scPlay" title="書いた楽譜を音で聴く(いまの行から最後まで。音符を選んでいるときは、その範囲だけ)">▶ 聴く</button>
     <label class="chk"><input type="checkbox" id="scLoop"> くり返す</label>
     <label>速さ <select id="scSpeed"><option value="1">100%</option><option value="0.75">75%</option><option value="0.5">50%</option></select></label>
     <label>音部記号 <select id="scClef"><option value="G">ト音</option><option value="F">ヘ音</option></select></label>
     <label>調号 <select id="scKey"><option value="x">なし</option><option value="0">C / Am</option><option value="1">G / Em (♯1)</option><option value="2">D / Bm (♯2)</option><option value="3">A / F♯m (♯3)</option><option value="4">E / C♯m (♯4)</option><option value="5">B / G♯m (♯5)</option><option value="6">F♯ / D♯m (♯6)</option><option value="7">C♯ / A♯m (♯7)</option><option value="-1">F / Dm (♭1)</option><option value="-2">B♭ / Gm (♭2)</option><option value="-3">E♭ / Cm (♭3)</option><option value="-4">A♭ / Fm (♭4)</option><option value="-5">D♭ / B♭m (♭5)</option><option value="-6">G♭ / E♭m (♭6)</option><option value="-7">C♭ / A♭m (♭7)</option></select></label>
-    <label class="chk" title="オフのときは、ペンだけで書き、指はスクロールに使う。ペンを使うと、自動でオフになる"><input type="checkbox" id="scFinger"> 指でも書く</label>
+    <label class="chk" title="オフのときは、ペンだけで書き、指はスクロールに使う。ペンを使うと、自動でオフになる。オンのときも、2本指ならスクロールと拡大縮小ができる"><input type="checkbox" id="scFinger"> 指でも書く</label>
   </div>
   <div class="scrow" id="scDrawer" role="group" aria-label="リズムの引き出し"></div>
   <div class="scrow hidden" id="scSel">

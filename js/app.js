@@ -4414,19 +4414,23 @@ function layoutScores(fs) {
 function scoreTap(e) { const cell = e.target.closest('.cell'), blk = e.target.closest('.blk'); if (cell && blk) openScoreAt(Number(blk.dataset.block), [...blk.querySelectorAll('.cell')].indexOf(cell)); }
 function openScoreAt(i, focus) {
   if (autoOn) stopAuto();
-  const b = blocks[i], song = cur, si = b.s, li = parsed.sections[si].lines.indexOf(b.ln), lyric = lineLyric(b.ln).trim();
-  const f = fifthsOf(cur.key && transposeChord(cur.key, effTranspose(), cur.accidental || 'auto'));
-  const score = b.sco ? { ...shownScore(b.sco), tr: effTranspose() } : { id: newScoreId(), si, li, anchor: lyric, clef: 'G', f: f || 0, sig: f != null, tr: effTranspose(), bars: {} };
-  let saving = Promise.resolve();
-  openScoreEditor({
-    where: (parsed.sections[si].name || '') + ' / ' + (lyric || b.chords.map(disp).join(' ')), score, focus, bpm: bpmBase, toast,
-    recents: (cur.scores || []).slice().reverse().flatMap((s) => Object.values(s.bars)),
-    bars: [...b.el.querySelectorAll('.cell')].map((c) => {
-      const its = c._it.filter((it) => it.rng), beats = its.reduce((n, it) => n + (it.beats || 0), 0) || b.meter0;
-      let t = 0;
-      return { beats, lyric: [...c._ly.childNodes].filter((n) => n.nodeType === 3 || n.classList.contains('yomi')).map((n) => n.textContent).join('').trim(), chords: its.map((it) => { const x = t / beats; t += it.beats || 0; return { x, t: it.label.firstChild ? it.label.firstChild.textContent : '' }; }) };
+  const song = cur, tr = effTranspose(), f = fifthsOf(cur.key && transposeChord(cur.key, tr, cur.accidental || 'auto')), ids = [];
+  let saving = Promise.resolve(), sec = -1;
+  openScoreEditor({ // 曲の全部の行を渡す(下へスクロールして、続きを書ける)
+    focus: { L: i, ci: focus }, bpm: bpmBase, toast, def: { clef: 'G', f: f || 0, sig: f != null, tr },
+    lines: blocks.map((b) => {
+      const li = parsed.sections[b.s].lines.indexOf(b.ln), lyric = lineLyric(b.ln).trim(), name = parsed.sections[b.s].name || '', first = b.s !== sec, base = { id: newScoreId(), si: b.s, li, anchor: lyric };
+      sec = b.s; ids.push(b.sco ? b.sco.id : base.id);
+      return {
+        sec: first ? name || '—' : '', name: name + ' / ' + (lyric || b.chords.map(disp).join(' ')), base, score: b.sco && { ...shownScore(b.sco), tr },
+        bars: [...b.el.querySelectorAll('.cell')].map((c) => {
+          const its = c._it.filter((it) => it.rng), beats = its.reduce((n, it) => n + (it.beats || 0), 0) || b.meter0;
+          let t = 0;
+          return { beats, lyric: [...c._ly.childNodes].filter((n) => n.nodeType === 3 || n.classList.contains('yomi')).map((n) => n.textContent).join('').trim(), chords: its.map((it) => { const x = t / beats; t += it.beats || 0; return { x, t: it.label.firstChild ? it.label.firstChild.textContent : '' }; }) };
+        }),
+      };
     }),
-    onChange: (sc) => { song.scores = (song.scores || []).filter((s) => s.id !== score.id); if (sc) song.scores.push(sc); saving = persist(); }, // 書くたびに保存する
+    onChange: (L, sc) => { song.scores = (song.scores || []).filter((s) => s.id !== ids[L]); if (sc) song.scores.push(sc); saving = persist(); }, // 書くたびに保存する
     onClose: async () => { await saving; if (cur !== song) return; const keep = pos; renderScore(); setPos(keep, { scroll: false }); },
   });
 }

@@ -57,7 +57,7 @@ export function transposeScore(sc, n, pref = 'auto') {
       p.s = di - base;
       if ((seen[p.s] ?? (sc.sig ? sigAlter(f1, mod(di, 7)) : 0)) === a) delete p.a; else { p.a = a; seen[p.s] = a; }
     });
-    copy.forEach((it) => { if (it.t === 'a') it.s += D; });
+    copy.forEach((it) => { if (it.t === 'a') it.s += D; if (it.t === 'i') it.q = it.q.map(([x, y]) => [x, +(y - D / 2).toFixed(2)]); }); // 音符として読めなかった手書きの線も、同じだけ動かす
     bars[ci] = copy;
   });
   return { ...sc, f: f1, bars };
