@@ -24,8 +24,8 @@
   --shadow: none; --score-bg: #fafaf7; --hl: #f59e0b;
 }
 /* 譜面と歌詞の中は、以前の画面の色をそのまま使う */
-#score, #lyricView { --bg: #0b1020; --panel: #151c30; --fg: #e8ecf5; --dim: #7c87a3; --line: #263049; --accent: #facc15; --accent-fg: #1a1500; }
-:root[data-theme="light"] :is(#score, #lyricView) { --bg: #fafaf7; --panel: #ececE6; --fg: #14171f; --dim: #6b7280; --line: #d4d4cc; --accent: #f59e0b; --accent-fg: #1a1100; }
+html:not([data-design]) :is(#score, #lyricView) { --bg: #0b1020; --panel: #151c30; --fg: #e8ecf5; --dim: #7c87a3; --line: #263049; --accent: #facc15; --accent-fg: #1a1500; }
+:root[data-theme="light"]:not([data-design]) :is(#score, #lyricView) { --bg: #fafaf7; --panel: #ececE6; --fg: #14171f; --dim: #6b7280; --line: #d4d4cc; --accent: #f59e0b; --accent-fg: #1a1100; }
 
 .classic-only { display: none !important; }
 .mi { width: 24px; height: 24px; flex: none; }
@@ -212,8 +212,8 @@ input[type=checkbox], input[type=range] { accent-color: var(--accent); }
 #liveBar { background: var(--s-high); border: 0; border-radius: 24px; backdrop-filter: none; box-shadow: var(--elev); }
 #liveBar button { background-color: transparent; color: var(--dim); }
 #liveBar button.on { background-color: var(--sec-c); color: var(--on-sec-c); }
-#lyricView { --s-high: #1c1f2a; }
-:root[data-theme="light"] #lyricView { --s-high: #e7e7f1; }
+html:not([data-design]) #lyricView { --s-high: #1c1f2a; }
+:root[data-theme="light"]:not([data-design]) #lyricView { --s-high: #e7e7f1; }
 .lyTools { border: 0; padding: 4px 8px; }
 .lyTools button.on { background-color: var(--sec-c); color: var(--on-sec-c); }
 

@@ -82,6 +82,7 @@ button.on { background: var(--accent); color: var(--accent-fg); font-weight: 700
 .rng { position: absolute; top: var(--chord-row); bottom: 0; box-sizing: border-box; pointer-events: none; --rc: var(--rcb); }
 .rng.ra { --rcb: var(--rng-a); } .rng.rb { --rcb: var(--rng-b); }
 .blk.cur .rng { --rc: color-mix(in srgb, var(--rcb) 60%, #000); }
+.blk.cur .rng.ra { --rc: var(--hl-rng-a, color-mix(in srgb, var(--rcb) 60%, #000)); } .blk.cur .rng.rb { --rc: var(--hl-rng-b, color-mix(in srgb, var(--rcb) 60%, #000)); }
 /* 区切りの形(設定で切り替え / ヘッダーの「区切り」でオン・オフ) */
 #score.rs-bracket .rng { border-top: 3px solid var(--rc); border-left: 3px solid var(--rc); border-radius: 7px 0 0 0; }
 #score.rs-box .rng { border: 2px solid var(--rc); border-radius: 7px; }
@@ -97,6 +98,7 @@ button.on { background: var(--accent); color: var(--accent-fg); font-weight: 700
 .bl.dbl::before { border-left: 5px double var(--bar-color); }
 .blk.cur .bl.dbl::before { border-color: var(--hl-bar); }
 .bl.rep-a::after, .bl.rep-b::after { content: ':'; position: absolute; top: 0; font-weight: 800; color: var(--dim); }
+.blk.cur .bl:is(.rep-a, .rep-b)::after { color: var(--hl-bar); }
 .bl.rep-a::after { left: calc(.2em + 6px); }
 .bl.rep-b::after { left: -.1em; }
 .yomi { color: var(--yomi); font-size: .72em; font-weight: 400; }
@@ -1015,3 +1017,32 @@ dialog.chordai-dlg .chordai-close { position: fixed; bottom: 10px; left: 10px; z
 html:not(.m3) .m3-only { display: none !important; }
 .searchrow, .ptools { display: contents; }
 .searchrow > input, .ptools > * { flex: none; }
+
+/* ---- アプリデザイン(配色)の一覧 ---- */
+#designDlg { width: min(94vw, 880px); max-width: none; }
+.dgbar { align-items: center; }
+.dgbar .grow { flex: 1 1 160px; font-weight: 700; }
+.dgcats { display: flex; gap: 8px; overflow-x: auto; margin: 0 -4px 12px; padding: 4px; scrollbar-width: none; }
+.dgcats button { flex: none; }
+.dgcats button.on, .dgbar button.on { background: var(--accent); color: var(--accent-fg); }
+.dggrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(144px, 1fr)); gap: 12px; }
+/* どの形(元・Google版・Apple版)でも同じ見本にするため、!important で固定する */
+#designDlg .dgcard { display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; gap: 8px; width: 100%; min-width: 0; padding: 8px !important; border: 0; border-radius: 18px !important; background: transparent !important; color: var(--fg) !important; font-size: 14px !important; text-align: left; box-shadow: none !important; }
+#designDlg .dgcard.on { box-shadow: inset 0 0 0 3px var(--accent) !important; }
+.dgn { padding: 0 4px 2px; }
+.dgcard.on .dgn::before { content: '✓ '; }
+.dgp { display: block; width: 100%; overflow: hidden; border-radius: 10px; background: var(--bg); box-shadow: 0 0 0 1px rgba(127,127,127,.35); }
+.dgt { display: flex; align-items: center; gap: 6px; padding: 8px; }
+.dgt i { height: 16px; border-radius: 8px; }
+.dgt .m { width: 16px; border-radius: 5px; background: var(--pri-c); } .dgt .s { width: 32px; background: var(--sel); } .dgt .r { flex: 1; background: var(--s-high); }
+.dgs { display: block; padding: 6px; background: var(--score-bg); }
+.dgl { display: block; padding: 3px 8px 5px; border-radius: 7px; line-height: 1.3; font-weight: 400; white-space: nowrap; color: var(--lyric); }
+.dgl b { display: block; font-size: 13px; color: var(--chord); } .dgl span { font-size: 13px; }
+.dgl.cur { background: var(--hl); color: var(--hl-lyric); } .dgl.cur b { color: var(--hl-chord); }
+#dgMake { margin: 12px 0; }
+#dgMake summary { padding: 14px 0; font-weight: 700; cursor: pointer; }
+.dgmake { display: grid; grid-template-columns: minmax(0, 1fr) 168px; gap: 16px; align-items: start; }
+.dgmake input[type=color] { width: 100%; padding: 4px !important; }
+@media (max-width: 599px) { .dgbar .grow { flex-basis: 100%; } .dggrid { grid-template-columns: 1fr 1fr; gap: 4px; } .dgmake { grid-template-columns: 1fr; } #dgPreview { width: 180px; } }
+/* 元のデザインに配色を重ねたとき、選択中の名前と読み仮名のボタンが薄くならないようにする */
+html[data-design]:not(.m3) .artist.on .at b, html[data-design]:not(.m3) .warnbtn { color: var(--fg); }

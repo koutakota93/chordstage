@@ -4,6 +4,7 @@ import * as db from './db.js';
 import { rinneToText } from './sites.js';
 import * as drive from './drive.js';
 import { parseTable, sameSong } from './repertoire.js';
+import { DESIGNS, UI_VARS, buildDesign, guardScore, contrast, rgbOf, toLch } from './designs.js';
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => {
@@ -17,7 +18,7 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 // ---------- 設定 ----------
 const DEFAULT_KEYS = { next: ['ArrowRight', 'ArrowDown', 'PageDown', 'Enter', ' '], prev: ['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'], play: [' '], nextSong: [], prevSong: [] };
 const defaults = { autoFit: true, // (文字サイズの固定は、曲ごとに、別に覚える)
-  beatSync: true, beatEm: 2, followTempo: true, rangeOn: true, rangeStyle: 'bracket', colorsByTheme: {}, fontSize: 30, keys: DEFAULT_KEYS, lyricScale: 1, chordScale: 1, colors: {}, custom: null, preset: '', theme: 'dark', beatsPerChord: 4, click: false, tapJump: true };
+  beatSync: true, beatEm: 2, followTempo: true, rangeOn: true, rangeStyle: 'bracket', colorsByTheme: {}, fontSize: 30, keys: DEFAULT_KEYS, lyricScale: 1, chordScale: 1, colors: {}, custom: null, preset: '', theme: 'dark', beatsPerChord: 4, click: false, tapJump: true, design: '', myDesigns: [] };
 let settings = { ...defaults };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('cs.settings') || '{}')); } catch {}
 const MIN_FONT = 4; // 小さい画面(スマホの縦持ちなど)でも、自動幅で全ての行が1段に収まるよう、下限を小さくしてある
@@ -61,6 +62,7 @@ function applyRangeClass() {
   const b = document.querySelector('#btnRange');
   if (b) b.classList.toggle('on', settings.rangeOn);
 }
+const designOf = (id) => [...DESIGNS, ...(settings.myDesigns || [])].find((x) => x.id === id);
 function applySettings() {
   document.documentElement.dataset.theme = settings.theme;
   applyRangeClass();
@@ -69,11 +71,14 @@ function applySettings() {
   document.documentElement.style.setProperty('--fs', settings.fontSize + 'px');
   document.documentElement.style.setProperty('--ly', settings.lyricScale);
   document.documentElement.style.setProperty('--cs', settings.chordScale);
-  // 自分で指定した色。未指定(空)の項目は、テーマの標準色のまま
-  Object.entries(COLOR_VARS).forEach(([k, v]) => {
-    const c = settings.colors && settings.colors[k];
-    if (c) document.documentElement.style.setProperty(v, c); else document.documentElement.style.removeProperty(v);
-  });
+  // 色: 自分で1色ずつ指定したもの > アプリデザイン(配色) > テーマの標準色
+  const root = document.documentElement, d = designOf(settings.design), built = d && buildDesign(d, settings.theme);
+  const put = (v, c) => { if (c) root.style.setProperty(v, c); else root.style.removeProperty(v); };
+  root.toggleAttribute('data-design', !!built);
+  [...UI_VARS, '--hl-yomi', '--hl-time', '--hl-rng-a', '--hl-rng-b'].forEach((v) => put(v, built && built.ui[v]));
+  Object.entries(COLOR_VARS).forEach(([k, v]) => put(v, (settings.colors && settings.colors[k]) || (built && built.score[k])));
+  // 色を変えているときは、ハイライトや背景に文字が紛れないよう、足りない分だけ明るさを直す
+  if (built || Object.keys(settings.colors || {}).length) { const cs = getComputedStyle(root); guardScore((v) => cs.getPropertyValue(v).trim()).forEach(([v, c]) => put(v, c)); }
   try { localStorage.setItem('cs.settings', JSON.stringify(settings)); } catch {}
   const str = JSON.stringify(syncSettings());
   if (str !== lastSettingsStr) {
@@ -304,7 +309,6 @@ function renderBrowse(list, ul) {
   meta.append(el('small', '', browseSel === '__all' ? 'ライブラリ' : 'アーティスト'), el('h2', '', browseSel === '__all' ? 'すべての曲' : browseSel), el('span', '', songsOf.length + '曲'));
   head.append(back, avatar(browseSel, 'xl'), meta);
   $('#browse').style.setProperty('--h', browseSel === '__all' ? 40 : hueOf(browseSel));
-  $('#browse').classList.toggle('all', browseSel === '__all');
   $('#browse').classList.toggle('open', browseOpen);
   ul.textContent = '';
   songsOf.forEach((s) => ul.append(songItem(s)));
@@ -364,7 +368,7 @@ function setUi(v) { localStorage.setItem('cs.ui', v); location.reload(); }
 $('#sUi').value = ['apple', 'm3'].find((c) => document.documentElement.classList.contains(c)) || 'classic';
 $('#sUi').onchange = () => setUi($('#sUi').value);
 $('#btnLibMenu').onclick = () => $('#libMenu').showModal();
-Object.entries({ lmBackup: () => $('#btnBackup').click(), lmRefresh: () => refreshApp(), lmTheme: () => $('.themebtn').click(), lmUi: () => openSettings() })
+Object.entries({ lmBackup: () => $('#btnBackup').click(), lmRefresh: () => refreshApp(), lmTheme: () => $('.themebtn').click(), lmUi: () => openDesigns() })
   .forEach(([id, fn]) => { $('#' + id).onclick = () => { $('#libMenu').close(); fn(); }; });
 $('#search').oninput = renderLibrary;
 ['vArtistSort', 'repArtistSort'].forEach((id) => $('#' + id).addEventListener('change', () => { settings.view.artistSort = $('#' + id).value; applySettings(); renderLibrary(); renderRep(); }));
@@ -576,9 +580,8 @@ const setSort = (a, b) => setRank(a) - setRank(b) || (setRank(a) === 0 ? a.date.
 function renderSets() {
   const ul = $('#setList');
   ul.textContent = '';
-  const next = setlists.filter((x) => x.date && daysUntil(x.date) >= 0).sort((x, y) => daysUntil(x.date) - daysUntil(y.date))[0]; // 次の本番(Google版で大きく見せる)
   [...setlists].sort(setSort).forEach((set) => {
-    const li = el('li', set === next ? 'next' : '');
+    const li = el('li');
     const box = el('div', 'grow');
     box.append(el('b', '', set.name));
     const n = set.songIds.filter((id) => songs.some((x) => x.id === id)).length;
@@ -1796,7 +1799,6 @@ function renderRep() {
   meta.append(el('small', '', repSel === '__all' ? 'レパートリー' : 'アーティスト'), el('h2', '', repSel === '__all' ? 'すべての曲' : repSel), el('span', '', shown.length + '曲'));
   head.append(back, avatar(repSel, 'xl'), meta);
   $('#repBrowse').style.setProperty('--h', repSel === '__all' ? 40 : hueOf(repSel));
-  $('#repBrowse').classList.toggle('all', repSel === '__all');
   $('#repBrowse').classList.toggle('open', repOpen);
   const ul = $('#repList');
   ul.textContent = '';
@@ -3069,6 +3071,7 @@ function openSettings() {
   $('#sFollow').checked = settings.followTempo; $('#sClick').checked = settings.click; $('#sTap').checked = settings.tapJump; $('#sDensity').value = settings.view.density === 'roomy' ? 'roomy' : 'compact';
   fillColorInputs();
   fillPresetSelect();
+  $('#btnDesigns').textContent = 'アプリデザイン(配色)の一覧: ' + ((designOf(settings.design) || {}).name || '標準');
   renderKeyMap();
   $('#sRangeStyle').value = settings.rangeStyle;
   $('#settingsDlg').showModal();
@@ -3158,6 +3161,80 @@ document.querySelectorAll('[data-ck]').forEach((i) => i.addEventListener('input'
   applySettings();
 }));
 $('#colorReset').onclick = () => { settings.colors = {}; settings.preset = ''; applySettings(); fillColorInputs(); fillPresetSelect(); };
+
+// ---------- アプリデザイン(配色)の一覧 ----------
+let designCat = '';
+function setDesign(id) {
+  if (!settings.design && id) settings.plainColors = { theme: settings.theme, colors: settings.colors, colorsByTheme: settings.colorsByTheme, preset: settings.preset }; // 「標準」に戻したとき、自分で直した色も戻す
+  if (id) { if (id !== settings.design) settings.theme = designOf(id).mode; Object.assign(settings, { colors: {}, colorsByTheme: {}, preset: '' }); }
+  else if (settings.plainColors) { Object.assign(settings, settings.plainColors); delete settings.plainColors; }
+  settings.design = id;
+  applySettings();
+  updateThemeButtons();
+  if (!$('#player').classList.contains('hidden')) refit();
+}
+function designCard(d) {
+  const b = el('button', 'dgcard'), p = el('span', 'dgp'), { ui, score } = buildDesign(d, d.mode);
+  b.type = 'button'; b.dataset.id = d.id;
+  Object.entries(ui).forEach(([k, c]) => p.style.setProperty(k, c));
+  Object.entries(score).forEach(([k, c]) => p.style.setProperty(COLOR_VARS[k], c));
+  const line = (cls, ch, ly) => { const l = el('span', 'dgl ' + cls); l.append(el('b', '', ch), el('span', '', ly)); return l; };
+  const top = el('span', 'dgt'); top.append(el('i', 'm'), el('i', 's'), el('i', 'r'));
+  const sc = el('span', 'dgs'); sc.append(line('cur', 'C G', 'あさのひかり'), line('', 'Am F', 'ゆめのつづき'));
+  p.append(top, sc); p.setAttribute('aria-hidden', 'true');
+  b.append(p, el('span', 'dgn', d.name));
+  b.onclick = () => { setDesign(d.id); renderDesigns(); };
+  return b;
+}
+function renderDesigns() {
+  const mine = settings.myDesigns || [], cats = [...new Set(DESIGNS.map((d) => d.cat)), ...(mine.length ? ['自分で作った'] : [])], cur = designOf(settings.design);
+  if (!cats.includes(designCat)) designCat = (cur && cur.cat) || cats[0];
+  const nav = $('#dgCats'), top = nav.scrollLeft;
+  nav.textContent = '';
+  cats.forEach((c) => { const b = el('button', c === designCat ? 'on' : '', c); b.type = 'button'; b.setAttribute('aria-pressed', c === designCat); b.onclick = () => { designCat = c; renderDesigns(); }; nav.append(b); });
+  nav.scrollLeft = top;
+  $('#dgGrid').replaceChildren(...[...DESIGNS, ...mine].filter((d) => d.cat === designCat).map(designCard));
+  $('#dgGrid').querySelectorAll('.dgcard').forEach((b) => { const on = b.dataset.id === settings.design; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  $('#dgNow').textContent = 'いまの配色: ' + (cur ? cur.name : '標準');
+  $('#dgStd').disabled = !cur;
+  $('#dgDark').classList.toggle('on', settings.theme === 'dark'); $('#dgLight').classList.toggle('on', settings.theme === 'light');
+  $('#dgDel').classList.toggle('hidden', !mine.includes(cur));
+}
+function openDesigns() {
+  designCat = '';
+  renderDesigns();
+  $('#designDlg').showModal();
+}
+$('#btnDesigns').onclick = () => { $('#settingsDlg').close(); openDesigns(); };
+$('#dgStd').onclick = () => { setDesign(''); renderDesigns(); };
+['dark', 'light'].forEach((t) => { $(t === 'dark' ? '#dgDark' : '#dgLight').onclick = () => { switchTheme(t); if (!$('#player').classList.contains('hidden')) refit(); renderDesigns(); }; });
+// 自分で作る: 5つの色を選ぶと、残りの色と、文字の色は自動で決まる
+const myDraft = () => {
+  const v = (k) => $(`[data-dk=${k}]`).value, [L, C, h] = toLch(v('s'));
+  return { id: 'my-' + uid(), name: $('#dgName').value.trim() || '自分のデザイン', cat: '自分で作った', mode: L > 0.55 ? 'light' : 'dark', s: [Math.round(h), Math.min(2.4, C / 0.035)], a: v('a'), b: v('b'), hl: v('hl'), c: v('c') };
+};
+const drawDraft = () => { const c = designCard(myDraft()); c.onclick = null; c.tabIndex = -1; $('#dgPreview').replaceChildren(c); };
+$('#dgMake').addEventListener('toggle', () => { // いまの配色を、出発点にする
+  if (!$('#dgMake').open) return;
+  Object.entries({ s: '--bg', a: '--pri-c, var(--accent)', b: '--sel, var(--chord)', hl: '--hl', c: '--chord' }).forEach(([k, v]) => { $(`[data-dk=${k}]`).value = cssHex(v); });
+  drawDraft();
+});
+$('#dgMake').addEventListener('input', drawDraft);
+$('#dgName').onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); $('#dgSave').click(); } }; // Enterで、保存せずに閉じてしまわないように
+$('#dgSave').onclick = () => {
+  const d = myDraft();
+  settings.myDesigns = [...(settings.myDesigns || []), d];
+  setDesign(d.id); designCat = d.cat; $('#dgName').value = ''; $('#dgMake').open = false;
+  renderDesigns();
+  toast('「' + d.name + '」を保存しました');
+};
+$('#dgDel').onclick = () => {
+  const id = settings.design;
+  if (!confirm('「' + designOf(id).name + '」を削除しますか？')) return;
+  setDesign('');
+  settings.myDesigns = settings.myDesigns.filter((d) => d.id !== id);
+  applySettings(); renderDesigns();
+};
 
 // ---------- 区切り(歌詞を色で囲む)のオンオフと形 ----------
 function setRange(on, style) {
@@ -3379,15 +3456,6 @@ function sizeInk() {
 const inkColorOf = (c) => (c && c[0] === '#' ? c : INK_COLORS[c] || getComputedStyle(document.documentElement).getPropertyValue('--fg').trim() || '#fff');
 const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 // ---- ハイライトに重なった線は、見やすい色にする ----
-const rgbOf = (c) => {
-  const m = String(c).match(/rgba?\(([^)]+)\)/);
-  if (m) return m[1].split(/[ ,\/]+/).slice(0, 3).map(Number);
-  const h = String(c).replace('#', '');
-  const f = h.length === 3 ? h.split('').map((x) => x + x).join('') : h;
-  return [0, 2, 4].map((i) => parseInt(f.slice(i, i + 2), 16));
-};
-const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
-const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
 let hlRgb = null;
 const hlColor = () => { // ハイライトの背景色(色の設定に合わせて、そのつど読む)
   const p = document.createElement('div');

@@ -229,6 +229,34 @@
   </footer>
 </div>
 
+<dialog id="designDlg">
+  <form method="dialog">
+    <h3>アプリデザイン</h3>
+    <div class="row dgbar"><span id="dgNow" class="grow" role="status"></span><button type="button" id="dgDark">ダーク</button><button type="button" id="dgLight">ライト</button><button type="button" id="dgStd">標準に戻す</button></div>
+    <div id="dgCats" class="dgcats" role="group" aria-label="種類"></div>
+    <div id="dgGrid" class="dggrid"></div>
+    <div class="row"><button type="button" id="dgDel" class="danger hidden">この配色を削除</button></div>
+    <details id="dgMake">
+      <summary>自分で作る</summary>
+      <p class="hint">5つの色を選ぶと、残りの色は自動で決まります。文字の色は、いつも読みやすいように自動で調整します。</p>
+      <div class="dgmake">
+        <div class="colors">
+          <label>背景<input type="color" data-dk="s"></label>
+          <label>大事なボタン<input type="color" data-dk="a"></label>
+          <label>選択中<input type="color" data-dk="b"></label>
+          <label>譜面のハイライト<input type="color" data-dk="hl"></label>
+          <label>コード<input type="color" data-dk="c"></label>
+        </div>
+        <div id="dgPreview"></div>
+      </div>
+      <label>名前<input id="dgName" maxlength="20" placeholder="自分のデザイン"></label>
+      <div class="row"><button type="button" id="dgSave">保存して使う</button></div>
+    </details>
+    <p class="hint">形(元のデザイン・Google版・Apple版)は、「設定」の「画面のデザイン」で選べます。どの形とも組み合わせられます。</p>
+    <div class="row end"><button value="close" class="primary">閉じる</button></div>
+  </form>
+</dialog>
+
 <dialog id="libMenu">
   <form method="dialog">
     <h3>その他</h3>
@@ -236,7 +264,7 @@
       <button type="button" id="lmBackup">バックアップ / 復元</button>
       <button type="button" id="lmRefresh">アプリを最新の版に更新</button>
       <button type="button" id="lmTheme">ライト / ダークを切り替え</button>
-      <button type="button" id="lmUi">画面のデザインを選ぶ</button>
+      <button type="button" id="lmUi">アプリデザイン(配色)を選ぶ</button>
     </div>
     <div class="row end"><button value="close">閉じる</button></div>
   </form>
@@ -572,6 +600,7 @@
   <form method="dialog">
     <h3>設定</h3>
     <label>画面のデザイン<select id="sUi"><option value="classic">元のデザイン</option><option value="m3">Google版(Material 3 Expressive)</option><option value="apple">Apple版(iOS・iPadOS風)</option></select></label>
+    <div class="row"><button type="button" id="btnDesigns"></button></div>
     <label>文字サイズ <output id="oFont"></output><input id="sFont" type="range" min="4" max="60" step="1"></label>
     <label>歌詞の区切りの形<select id="sRangeStyle"></select></label>
     <label class="chk"><input id="sBeatSync" type="checkbox"> リズムの長さで幅を揃える(小節線が行ごとに揃います)</label>

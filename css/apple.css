@@ -118,12 +118,14 @@ body { font-family: -apple-system, system-ui, "Hiragino Sans", "Noto Sans JP", s
 #fab, :root[data-theme] #fab { border-radius: 40px; }
 #liveBar { background: var(--glass); -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); }
 #liveBar button { color: var(--fg); }
-#lyricView { --s-high: #2c2c2e; }
-:root[data-theme="light"] #lyricView { --s-high: #e5e5ea; }
+html:not([data-design]) #lyricView { --s-high: #2c2c2e; }
+:root[data-theme="light"]:not([data-design]) #lyricView { --s-high: #e5e5ea; }
 
 /* ======== シート(ダイアログ): 上に「キャンセル … 保存」を置く(HIG Sheets) ======== */
-dialog:not(.chordai-dlg) { --panel: #2c2c2e; --s-high: #1c1c1e; --s-low: #2c2c2e; padding: 0 20px 24px; background: var(--s-high); }
-:root[data-theme="light"] dialog:not(.chordai-dlg) { --panel: #fff; --s-high: #f2f2f7; --s-low: #fff; }
+html:not([data-design]) dialog:not(.chordai-dlg) { --panel: #2c2c2e; --s-high: #1c1c1e; --s-low: #2c2c2e; }
+html[data-design] dialog:not(.chordai-dlg) { --s-high: var(--bg); --panel: var(--s-low); }
+dialog:not(.chordai-dlg) { padding: 0 20px 24px; background: var(--s-high); }
+:root[data-theme="light"]:not([data-design]) dialog:not(.chordai-dlg) { --panel: #fff; --s-high: #f2f2f7; --s-low: #fff; }
 dialog form { display: flex; flex-direction: column; }
 dialog form > * { flex: none; min-width: 0; }
 dialog h3 { font-size: 28px; line-height: 34px; font-weight: 700; margin: 0 0 12px; }
