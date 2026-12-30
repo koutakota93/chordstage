@@ -3,6 +3,7 @@ import { parseSong, transposeChord, lineLyric, lineTimeline, isRhythmOnly, isCho
 import * as db from './db.js';
 import { rinneToText } from './sites.js';
 import * as drive from './drive.js';
+import { canon, mergeSettings } from './sync.js';
 import { parseTable, sameSong } from './repertoire.js';
 import { engrave, minWidth, transposeScore, fifthsOf, newId as newScoreId } from './score.js';
 import { openScoreEditor } from './scoreedit.js';
@@ -49,13 +50,20 @@ function migrateYomi() { // 設定に入っていた読み仮名(古い版の端
   saveYomiMap();
 }
 migrateYomi();
-// 設定の同期: 端末ごとに違うもの(文字サイズ・開いているタブ)は除く。変えた時刻(cs.settingsAt)が新しい方を採用する
+// 設定の同期: 端末ごとに違うもの(文字サイズ・開いているタブ)は除く。項目ごとに、変えた時刻(cs.settingsT)が新しい方を採用する
+// cs.settingsAt は、最後に何かを変えた時刻(項目ごとの時刻を知らない、古い版のアプリ用)
 // 読み仮名は、古い版の端末でも消えないよう、設定の中にも、読みだけの写し(artistYomi)を入れて同期する(正本は yomiMap)
 const yomiMirror = () => Object.fromEntries(Object.entries(yomiMap).filter(([, e]) => e && e.y).map(([n, e]) => [n, e.y]));
 const syncSettings = () => { const { fontSize, ...r } = settings; const { tab, ...v } = settings.view || {}; return { ...r, view: v, artistYomi: yomiMirror() }; };
-let lastSettingsStr = JSON.stringify(syncSettings());
-const getSettingsAt = () => Number(localStorage.getItem('cs.settingsAt') || 0);
 if (!settings.view.browseSeen) { settings.view.style = 'browse'; settings.view.browseSeen = true; } // 曲リストを、アーティスト一覧+曲リストの表示にする(一度だけ。「表示」でいつでも戻せる)
+const settingsMap = () => Object.fromEntries(Object.entries(syncSettings()).map(([k, v]) => [k, canon(v)]));
+let lastSettings = settingsMap(); // 上の1行より後で取る(初めて開いた端末の初期設定が「変えた設定」になり、ほかの端末を上書きしないように)
+const getSettingsAt = () => Number(localStorage.getItem('cs.settingsAt') || 0);
+let settingsT = (() => { try { return JSON.parse(localStorage.getItem('cs.settingsT')); } catch { return null; } })()
+  || Object.fromEntries(Object.keys(lastSettings).map((k) => [k, getSettingsAt()]));
+const saveSettingsT = (at) => { try { localStorage.setItem('cs.settingsT', JSON.stringify(settingsT)); localStorage.setItem('cs.settingsAt', String(at)); } catch {} };
+// ドライブと一度でも同期したか。まだの端末は、最初の同期で、共有の設定に合わせる
+if (localStorage.getItem('cs.joined') === null) try { localStorage.setItem('cs.joined', drive.getConfig().authed ? '1' : '0'); } catch {}
 const RANGE_STYLES = [['bracket', '括弧(上と左)'], ['box', '四角い枠'], ['fill', '色で塗る'], ['under', '下線'], ['left', '左の縦線だけ']];
 function applyRangeClass() {
   const sc = document.querySelector('#score');
@@ -86,10 +94,11 @@ function applySettings() {
   // 色を変えているときは、ハイライトや背景に文字が紛れないよう、足りない分だけ明るさを直す
   if (built || Object.keys(settings.colors || {}).length) { const cs = getComputedStyle(root); guardScore((v) => cs.getPropertyValue(v).trim()).forEach(([v, c]) => put(v, c)); }
   try { localStorage.setItem('cs.settings', JSON.stringify(settings)); } catch {}
-  const str = JSON.stringify(syncSettings());
-  if (str !== lastSettingsStr) {
-    lastSettingsStr = str;
-    try { localStorage.setItem('cs.settingsAt', String(Date.now())); } catch {}
+  const now = settingsMap(), changed = Object.keys({ ...lastSettings, ...now }).filter((k) => now[k] !== lastSettings[k]);
+  if (changed.length) {
+    lastSettings = now;
+    changed.forEach((k) => { settingsT[k] = Math.max(Date.now(), (settingsT[k] || 0) + 1); });
+    saveSettingsT(Math.max(Date.now(), getSettingsAt() + 1));
     if (typeof scheduleSync === 'function') scheduleSync();
   }
 }
@@ -102,7 +111,7 @@ function adoptSettings(inc) {
   settings.view = { ...VIEW_DEFAULT, ...(settings.view || {}), fields: { ...VIEW_DEFAULT.fields, ...((settings.view || {}).fields || {}) }, tab: keep.tab };
   settings.fontSize = keep.fontSize;
   migrateYomi(); // 届いた設定の中の読み仮名(写し)を、読み仮名の保存先へ、足りない分だけ取り込む
-  lastSettingsStr = JSON.stringify(syncSettings());
+  lastSettings = settingsMap();
   applySettings();
   updateAutoFitBtn();
   if (!$('#player').classList.contains('hidden')) refit();
@@ -1545,7 +1554,7 @@ function mergeOverrides(a, b) {
   });
   return out;
 }
-async function mergeIncoming(data) {
+async function mergeIncoming(data, joining = false) {
   const tombLocal = getTomb();
   const tombNew = {}; // 取り込む側で新しく分かった削除の記録
   for (const [id, ts] of Object.entries(data.deleted || {})) if (ts > (tombLocal[id] || 0)) tombNew[id] = ts;
@@ -1602,10 +1611,11 @@ async function mergeIncoming(data) {
     if (tombNew[x.id] && tombNew[x.id] >= (x.updatedAt || 0)) rep.pendingSets.push(x);
     else if (dead(x)) await db.deleteSetlist(x.id);
   }
-  if (data.settings && typeof data.settings === 'object' && (data.settingsAt || 0) > getSettingsAt()) {
-    adoptSettings(data.settings);
-    try { localStorage.setItem('cs.settingsAt', String(data.settingsAt)); } catch {}
-    rep.settings = true;
+  if (data.settings && typeof data.settings === 'object') {
+    const m = mergeSettings(syncSettings(), settingsT, data, joining);
+    settingsT = m.times;
+    if (m.changed.length) { adoptSettings({ ...m.values, artistYomi: data.settings.artistYomi }); rep.settings = true; }
+    saveSettingsT(Math.max(joining ? 0 : getSettingsAt(), data.settingsAt || 0, ...Object.values(settingsT)));
   }
   await loadLibrary();
   syncCtx = { ...rep, viaDrive: false };
@@ -1621,7 +1631,7 @@ const payload = () => {
     repertoire: repList,
     yomi: yomiMap,
     deleted: mergeTomb(getTomb(), syncCtx ? syncCtx.tombNew : {}),
-    settings: syncSettings(), settingsAt: getSettingsAt(),
+    settings: JSON.parse(canon(syncSettings())), settingsAt: getSettingsAt(), settingsT: JSON.parse(canon({ ...settingsT, artistYomi: undefined })), // 並び順をそろえ、統合しない項目は除く(端末ごとに違うと、変更がなくても書き込み合う)
   };
 };
 const backupJson = () => JSON.stringify(payload(), null, 1);
@@ -1667,7 +1677,8 @@ async function runDriveSync() {
   let rep = emptyReport();
   syncing = true;
   try {
-    const res = await drive.sync(async (incoming) => { if (incoming && incoming.app === 'chordstage') rep = await mergeIncoming(incoming); }, payload);
+    const res = await drive.sync(async (incoming) => { if (incoming && incoming.app === 'chordstage') rep = await mergeIncoming(incoming, localStorage.getItem('cs.joined') === '0'); }, payload);
+    try { localStorage.setItem('cs.joined', '1'); } catch {}
     if (syncCtx) syncCtx.viaDrive = true;
     lastSyncAt = Date.now();
     needTap = false;
@@ -3502,7 +3513,7 @@ $('#btnInstall').onclick = async () => {
   if (r.outcome === 'accepted') toast('インストールしています…');
   installEvt = null;
   updateInstallUi();
-const APP_VERSION = '2026-12-31 ログインの自動更新(v4)'; // 各端末が最新の版か、確認するための印
+const APP_VERSION = '2026-12-31 端末を増やしたときの設定(v5)'; // 各端末が最新の版か、確認するための印
 $('#appVer').textContent = 'アプリの版: ' + APP_VERSION + '(端末ごとに違う場合は、「↻ 更新」を押してください)';
 };
 $('#btnDiag').onclick = async () => {
