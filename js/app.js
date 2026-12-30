@@ -1637,12 +1637,19 @@ function updateDriveUi() {
   $('#gdAuto').checked = drive.getConfig().auto !== false;
   $('#gdClientId').value = drive.getConfig().clientId || '';
   $('#gdFolder').value = drive.getConfig().folderName || 'ChordStage';
+  $('#gdRedirect').textContent = drive.redirectUri();
 }
 function openBackup() {
   $('#gdList').textContent = '';
   updateDriveUi();
   $('#backupDlg').showModal();
-  if (drive.isConfigured()) drive.loadGis().catch(() => {}); // ポップアップがブロックされないよう、先に読み込んでおく
+  $('#gdSilent').textContent = '';
+  if (!drive.isConfigured()) return;
+  drive.loadGis().catch(() => {}); // ポップアップがブロックされないよう、先に読み込んでおく
+  if (drive.getConfig().authed) drive.silentToken().then((ok) => {
+    $('#gdSilent').textContent = ok ? '✓ ログインは、画面を出さずに自動で更新されます'
+      : 'ログインの自動更新は、まだ使えません(1時間ごとに、最初のタップで一瞬ログイン画面が出ます)。「初回設定」の手順4を行うと、出なくなる見込みです';
+  });
 }
 $('#gdAuto').onchange = () => { drive.saveConfig({ auto: $('#gdAuto').checked }); updateSyncChip(); if ($('#gdAuto').checked) autoSync('tap'); };
 $('#gdSaveCfg').onclick = () => {
@@ -1669,8 +1676,8 @@ async function runDriveSync() {
 }
 
 // ---- 自動同期: 起動時・変更したあと・アプリに戻ったとき・5分おきに、裏で同期する ----
-// Googleのログインは、期限(1時間)が切れたあとの最初の画面タップで、一瞬だけ自動で更新される(ボタンを押し直す必要はない)
-let syncing = false, needTap = false, lastSyncAt = 0, syncTimer = null, pendingSync = false, lastRep = null, lastErr = '';
+// Googleのログイン(期限は1時間)は、画面を出さずに更新する。できない端末では、期限が切れたあとの最初の画面タップで、一瞬だけ画面が出て更新される
+let syncing = false, renewing = false, needTap = false, lastSyncAt = 0, syncTimer = null, pendingSync = false, lastRep = null, lastErr = '';
 const syncOn = () => drive.isConfigured() && drive.getConfig().auto !== false;
 function updateSyncChip() {
   const b = $('#syncChip');
@@ -1694,7 +1701,13 @@ function scheduleSync() {
 async function autoSync(reason) {
   if (!syncOn() || syncing || !navigator.onLine) return;
   if (!$('#player').classList.contains('hidden') && reason !== 'tap') { pendingSync = true; return; } // 演奏中は裏の通信を控え、一覧へ戻ってから
-  if (!drive.hasToken() && reason !== 'tap') { // 期限切れ: 次の画面タップでログインを更新する
+  if (!drive.hasToken() && reason !== 'tap') { // 期限切れ: まず画面を出さずに更新する。できなければ、次の画面タップでログインを更新する
+    if (renewing) return;
+    renewing = true;
+    const ok = await drive.silentToken();
+    renewing = false;
+    if (ok) { needTap = false; return autoSync(reason); }
+    if (drive.hasToken()) return; // 待つ間に、手動の同期でログインした
     needTap = true; updateSyncChip();
     document.addEventListener('pointerdown', () => autoSync('tap'), { capture: true, once: true });
     return;
@@ -3489,7 +3502,7 @@ $('#btnInstall').onclick = async () => {
   if (r.outcome === 'accepted') toast('インストールしています…');
   installEvt = null;
   updateInstallUi();
-const APP_VERSION = '2026-10-27 読み仮名の同期(v3)'; // 各端末が最新の版か、確認するための印
+const APP_VERSION = '2026-12-31 ログインの自動更新(v4)'; // 各端末が最新の版か、確認するための印
 $('#appVer').textContent = 'アプリの版: ' + APP_VERSION + '(端末ごとに違う場合は、「↻ 更新」を押してください)';
 };
 $('#btnDiag').onclick = async () => {

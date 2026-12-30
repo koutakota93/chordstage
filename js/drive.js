@@ -61,6 +61,37 @@ export function getToken() {
   return pending;
 }
 
+// 画面を出さずに、アクセストークンを更新する。見えない枠で prompt=none のログインを呼び、auth.html に戻ってきた答えを読む。
+// Googleにログイン済みで、OAuthクライアントに auth.html が「承認済みのリダイレクト URI」として登録してあれば成功する。
+// 失敗したら false(呼び出し側は、これまで通り、次のタップで getToken を呼ぶ)
+const AUTH = 'https://accounts.google.com/o/oauth2/v2/auth';
+export const redirectUri = () => new URL('auth.html', location.href.split(/[?#]/)[0]).href;
+let quiet = null;
+export function silentToken() {
+  const { clientId, hint, authed } = getConfig();
+  if (!clientId || !authed) return Promise.resolve(false);
+  quiet ||= new Promise((resolve) => {
+    const state = crypto.randomUUID(), frame = document.createElement('iframe');
+    const end = (ok) => { clearTimeout(timer); frame.remove(); saveConfig({ silent: ok }); resolve(ok); };
+    const timer = setTimeout(() => end(false), 8000);
+    frame.hidden = true;
+    frame.onload = () => {
+      let hash;
+      try { hash = frame.contentWindow.location.hash; } catch { return; } // まだGoogle側にいる
+      const r = new URLSearchParams(hash.slice(1));
+      if (!hash || r.get('state') !== state) return;
+      if (!r.get('access_token')) return end(false);
+      token = r.get('access_token');
+      tokenExp = Date.now() + (Number(r.get('expires_in')) || 3600) * 1000;
+      remember();
+      end(true);
+    };
+    frame.src = AUTH + '?' + new URLSearchParams({ client_id: clientId, redirect_uri: redirectUri(), response_type: 'token', scope: SCOPE, prompt: 'none', state, ...(hint ? { login_hint: hint } : {}) });
+    document.body.append(frame);
+  }).finally(() => { quiet = null; });
+  return quiet;
+}
+
 async function call(url, opts = {}) {
   const t = await getToken();
   const res = await fetch(url, { ...opts, headers: { Authorization: 'Bearer ' + t, ...(opts.headers || {}) } });

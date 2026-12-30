@@ -710,6 +710,7 @@
     <fieldset class="syncbox">
       <legend>Googleドライブ</legend>
       <p id="gdState" class="hint"></p>
+      <p id="gdSilent" class="hint" role="status"></p>
       <label class="chk"><input type="checkbox" id="gdAuto"> 自動で同期する(起動時・変更したあと・5分おき)</label>
       <div class="row">
         <button type="button" id="gdSync" class="primary big">ドライブと同期(1クリック)</button>
@@ -729,6 +730,7 @@
           <li>Google Cloud コンソールでプロジェクトを作り、「Google Drive API」を有効にする</li>
           <li>OAuth 同意画面を設定(外部)し、自分のGoogleアカウントを「テストユーザー」に追加する</li>
           <li>「認証情報」→「OAuth クライアントID」→ 種類は「ウェブ アプリケーション」。「承認済みの JavaScript 生成元」にこのアプリのURL(https://…netlify.app)を追加</li>
+          <li>同じ画面の「承認済みのリダイレクト URI」に <code id="gdRedirect"></code> を追加(1時間ごとのログイン画面を出さないため)</li>
           <li>表示された「クライアントID」を下に貼り付けて保存する</li>
         </ol>
         <label>クライアントID<input id="gdClientId" placeholder="123456-abc.apps.googleusercontent.com"></label>
