@@ -14,7 +14,7 @@
     const realFetch = window.fetch.bind(window);
     const SKEY = 'chordai-edit.settings';
     // ChordAI本体の設定(操作パネルの配置・テーマ)。build_edit.py が backend/settings.json から埋め込む。本体で変わったら次の再生成で反映される
-    const BAKED = {"tablet_panel": {"w": 240, "h": 34, "fs": 0.85, "cols": 2, "notes": false, "collapsed": false, "off": ["prev", "next", "up", "down"], "layout": {"chord": {"mv-l8": [4, 0], "mv-r8": [4, 1], "mv-l16": [3, 0], "mv-r16": [3, 1], "add": [5, 0], "rename": [2, 0], "delete": [5, 1]}, "lyric": {"ly-l": [5, 0], "ly-r": [5, 1], "send-l": [1, 0], "send-r": [1, 1], "send-ok": [0, 0], "send-cancel": [0, 1], "ly-edit": [3, 0], "ly-spread": [3, 1], "ly-rl": [2, 0], "ly-rr": [2, 1]}, "bar": {"direction": 0, "bar-up": 1, "bar-down": 3, "range": 2, "copy": 4, "paste": 5, "range-menu": 6, "range-del": 7}}, "dock": "side", "maxvh": 36, "cw": 96}, "theme": "m-emerald", "engine": "sheetsage2"};
+    const BAKED = {"tablet_panel": {"w": 240, "h": 34, "fs": 0.85, "cols": 2, "notes": false, "collapsed": false, "off": ["prev", "next", "up", "down"], "layout": {"chord": {"mv-l8": [4, 0], "mv-r8": [4, 1], "mv-l16": [3, 0], "mv-r16": [3, 1], "add": [5, 0], "rename": [2, 0], "delete": [5, 1]}, "lyric": {"ly-l": [5, 0], "ly-r": [5, 1], "send-l": [1, 0], "send-r": [1, 1], "send-ok": [0, 0], "send-cancel": [0, 1], "ly-edit": [3, 0], "ly-spread": [3, 1], "ly-rl": [2, 0], "ly-rr": [2, 1]}, "bar": {"direction": 0, "bar-up": 1, "bar-down": 3, "range": 2, "copy": 4, "paste": 5, "range-menu": 6, "range-del": 7}}, "dock": "side", "maxvh": 36, "cw": 96}, "theme": "m-emerald"};
     try {
         const sig = JSON.stringify(BAKED);
         if (localStorage.getItem(SKEY + '.base') !== sig) {
@@ -1410,8 +1410,6 @@ html[data-theme^="m-"][data-theme$="-light"] .key-strip { background:var(--c-pan
 .m3 .lib-item.unfinished .lib-actions [data-act=open] { display:inline-flex; align-items:center }
 .m3 .lib-meta { display:flex; align-items:center; gap:16px; font-size:.875rem; color:var(--c-m1); font-variant-numeric:tabular-nums }
 .m3 .lib-meta > .lib-badge { margin-right:0 }
-.m3 .lib-engine { min-width:11ch; box-sizing:border-box; text-align:center; background:none; border:1px solid var(--c-border2) }
-.m3 .lib-engine.refined { border-color:var(--c-accl); color:var(--c-acclbl) }
 .m3 .lib-meta > span:not(.lib-badge) { text-align:right; min-width:3ch }
 .m3 .lib-meta > span:last-child { min-width:10ch }
 .m3 .lib-more { min-width:44px; min-height:44px; border-color:transparent; background:none }
@@ -1566,11 +1564,10 @@ html[data-theme^="m-"][data-theme$="-light"] .key-strip { background:var(--c-pan
 .m3 :is(.meter-menu, .flag-menu):not(.dir-menu) { box-sizing:border-box; max-width:min(22rem, calc(100vw - 16px)); max-height:calc(100vh - 16px); max-height:calc(100dvh - 16px); overflow-y:auto }
 @media (max-width:760px) { .m3 .nav-group { flex-wrap:wrap } }
 @media (max-width:520px) {
-    /* スマホの曲一覧: 曲名を 1 段目、状態・モデル・キーを 2 段目に */
+    /* スマホの曲一覧: 曲名を 1 段目、状態・キーを 2 段目に */
     .m3 .lib-item:not(.unfinished) { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:0 8px; padding-block:8px }
     .m3 .lib-item:not(.unfinished) .lib-meta { grid-row:2; gap:8px }
     .m3 .lib-item:not(.unfinished) .lib-more { grid-column:2; grid-row:1 / 3 }
-    .m3 .lib-engine { min-width:0 }
     .m3 .library-head .url-input { flex:1 1 100%; order:1 }
 }
 @media (max-width:760px) and (max-height:480px) {
@@ -1720,17 +1717,6 @@ html[data-theme^="m-"][data-theme$="-light"] .key-strip { background:var(--c-pan
                     <label class="secmode-opt" data-m="manual"><input type="radio" name="secmode" value="manual">
                         <b>✋ 手動</b>
                         <small>波形を再生しながら、自分でセクションを区切ります。区切ったとおりに採譜します (長い曲向け)</small></label>
-                </div>
-            </div>
-            <div class="secmode" id="engine-mode" role="radiogroup" aria-label="採譜に使うモデル">
-                <div class="secmode-title">採譜に使うモデル</div>
-                <div class="secmode-opts">
-                    <label class="secmode-opt on" data-engine="sheetsage2"><input type="radio" name="engine" value="sheetsage2" checked>
-                        <b>SheetSage2</b>
-                        <small>いつものモデル</small></label>
-                    <label class="secmode-opt" data-engine="refined"><input type="radio" name="engine" value="refined">
-                        <b>SheetSage2-Refined</b>
-                        <small>改良版。変拍子・転調に強く、オンコードやテンション (9・11・13 など) まで書きます</small></label>
                 </div>
             </div>
             <div class="analyze-row">
@@ -6421,7 +6407,7 @@ async function checkServer() {
         const caps = await res.json();
         el.classList.remove('ng');
         el.innerText = '✅ 解析サーバーに接続しました';
-        updateEngineOption(caps.sheetsage2, caps.sheetsage2_error, caps.engine);
+        updateEngineOption(caps.sheetsage2, caps.sheetsage2_error);
         state.musescore = !!caps.musescore;
         $('btn-export-mscz').disabled = !caps.musescore;
         $('btn-export-mscz').title = caps.musescore ? '' : 'MuseScore 4 がインストールされていません';
@@ -6448,26 +6434,15 @@ function updateInstrumentalOption() {
     $('lyrics-block').hidden = on;
 }
 
-// 採譜に使うモデル (SheetSage2 / SheetSage2-Refined) を選ぶ。サーバーに保存し、どの端末でも同じにする
-async function chooseEngine(engine) {
-    try {
-        const res = await fetch(API_BASE + '/api/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ engine }) });
-        if (!res.ok) throw new Error(res.status);
-    } catch (e) { showToast('モデルを切り替えられませんでした。サーバーの接続を確認してください'); }
-    checkServer();
-}
-
-// 採譜に使うモデルの状態表示。モデル読込中は定期的に確認する
-function updateEngineOption(status, error, engine) {
+// SheetSage2 の状態表示。モデル読込中は定期的に確認する
+function updateEngineOption(status, error) {
     const el = $('server-status');
-    const name = engine === 'refined' ? 'SheetSage2-Refined' : 'SheetSage2';
-    document.querySelectorAll('#engine-mode .secmode-opt').forEach(l => { l.classList.toggle('on', l.dataset.engine === engine); l.querySelector('input').checked = l.dataset.engine === engine; });
     const messages = {
-        ready: `✅ 解析サーバーに接続しました (${name} 準備完了)`,
+        ready: '✅ 解析サーバーに接続しました (SheetSage2 準備完了)',
         idle: '✅ 解析サーバーに接続しました',
-        loading: `⏳ ${name} のモデルを読み込み中です… (初回はダウンロードに数分かかります)`,
-        unavailable: `⚠ ${name} がインストールされていません。README.md の「環境構築」を確認してください。`,
-        error: `⚠ ${name} の読み込みに失敗しました: ` + (error || ''),
+        loading: '⏳ SheetSage2 のモデルを読み込み中です… (初回はダウンロードに数分かかります)',
+        unavailable: '⚠ SheetSage2 がインストールされていません。README.md の「環境構築」を確認してください。',
+        error: '⚠ SheetSage2 の読み込みに失敗しました: ' + (error || ''),
     };
     el.innerText = messages[status] || messages.idle;
     el.classList.toggle('ng', status === 'unavailable' || status === 'error');
@@ -6476,7 +6451,7 @@ function updateEngineOption(status, error, engine) {
         updateEngineOption.timer = setTimeout(async () => {
             try {
                 const caps = await (await fetch(API_BASE + '/api/capabilities')).json();
-                updateEngineOption(caps.sheetsage2, caps.sheetsage2_error, caps.engine);
+                updateEngineOption(caps.sheetsage2, caps.sheetsage2_error);
             } catch (e) { /* 接続エラーは checkServer 側で表示 */ }
         }, 3000);
     }
@@ -7967,9 +7942,6 @@ async function loadLibrary() {
     }
 }
 
-// 採譜に使ったモデル (区切りごとに違うモデルを使った曲は両方)
-const engineLabel = m => (m.engines || []).map(e => e === 'refined' ? 'Refined' : 'SheetSage2').join('＋');
-
 function renderLibrary() {
     const box = $('library-list');
     const q = $('library-filter').value.trim().toLowerCase();
@@ -7980,7 +7952,7 @@ function renderLibrary() {
     const done = all.filter(m => m.completed).length;
     const counts = {all: 'すべて ' + all.length, yes: '完成済み ' + done, no: '作成中 ' + (all.length - done)};
     for (const btn of filters.querySelectorAll('button')) btn.textContent = counts[btn.dataset.mode] + '曲';
-    const items = all.filter(m => mode === 'all' || !!m.completed === (mode === 'yes')).filter(m => !q || [m.title, m.song_title, m.artist, m.source, engineLabel(m)].some(x => (x || '').toLowerCase().includes(q)));
+    const items = all.filter(m => mode === 'all' || !!m.completed === (mode === 'yes')).filter(m => !q || [m.title, m.song_title, m.artist, m.source].some(x => (x || '').toLowerCase().includes(q)));
     const sortBy = $('library-sort').value;
     if (sortBy !== 'updated') {
         const name = m => sortBy === 'artist' ? m.artist || '\uffff' : m.song_title || m.title || '\uffff';  // 歌手が不明の曲は最後
@@ -8012,7 +7984,7 @@ function renderLibrary() {
                 <div class="lib-title">${state.song?.job_id === m.id ? '▶ ' : ''}${escapeHtml(m.song_title || m.title || '(無題)')}<span class="lib-artist">${m.artist ? escapeHtml(m.artist) : 'アーティスト不明'}${m.jazz ? ' ・ ジャズアレンジ' : ''}</span></div>
                 <div class="lib-sub">${escapeHtml(info)}</div>
             </div>
-            <div class="lib-meta">${m.completed ? '' : '<span class="lib-badge">作成中</span>'}${m.engines?.length ? `<span class="lib-badge lib-engine${m.engines.includes('refined') ? ' refined' : ''}" title="採譜に使ったモデル">${engineLabel(m)}</span>` : ''}<span title="キー">${escapeHtml(m.key || '')}</span><span title="テンポ (BPM)">${m.tempo || ''}</span><span title="長さ">${m.duration ? formatTime(m.duration) : ''}</span><span title="更新日">${new Date((m.updated || m.created) * 1000).toLocaleDateString('ja-JP')}</span></div>
+            <div class="lib-meta">${m.completed ? '' : '<span class="lib-badge">作成中</span>'}<span title="キー">${escapeHtml(m.key || '')}</span><span title="テンポ (BPM)">${m.tempo || ''}</span><span title="長さ">${m.duration ? formatTime(m.duration) : ''}</span><span title="更新日">${new Date((m.updated || m.created) * 1000).toLocaleDateString('ja-JP')}</span></div>
             <button class="icon-btn lib-more" aria-haspopup="true" aria-expanded="false" aria-label="${escapeHtml(m.song_title || m.title || '曲')}の操作" title="完成・再解析・名前変更・削除">⋯</button>
             <div class="lib-actions">
                 <button class="tool-btn" data-act="complete" aria-pressed="${!!m.completed}" style="${m.completed ? 'border-color:#10b981' : ''}">${m.completed ? '✓ 完成済み' : '完成にする'}</button>
@@ -16451,7 +16423,6 @@ document.addEventListener('DOMContentLoaded', () => {
     // セクションの区切り方 (自動 / 手動)。前回選んだ方を覚える
     try { $('opt-autosec').checked = localStorage.getItem('chordai.secMode') !== 'manual'; } catch (e) { /* 保存できない環境 */ }
     syncSecModeUi();
-    document.querySelectorAll('input[name="engine"]').forEach(r => r.addEventListener('change', () => chooseEngine(r.value)));
     document.querySelectorAll('input[name="secmode"]').forEach(r => r.addEventListener('change', () => {
         if (!r.checked) return;
         const auto = r.value === 'auto';
