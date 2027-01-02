@@ -6859,15 +6859,6 @@ async function loadSong(data, { reloadAudio = true, keepHistory = false } = {}) 
     applyPlaybackKey();
     if (state.song.chordpro_text != null && (state.song.chordpro_format || 1) < CHORDPRO_FORMAT) await migrateChordPro();
     if (state.mergedWhileLoading) { state.mergedWhileLoading = false; scheduleSave(true); }  // 当て直した ChordPro を保存
-    if (state.song.lyric_repeats_removed) {
-        // 以前の版の不具合 (入力歌詞の改行の前の語が繰り返し音になる) で増えていた音を、サーバーで取り除いた
-        const n = state.song.lyric_repeats_removed;
-        delete state.song.lyric_repeats_removed;
-        scheduleSave(true);
-        showToast(`以前の版の不具合で繰り返し入っていた歌詞 ${n} 音を、五線譜とコード譜から取り除きました。` +
-                  '歌詞の位置がずれている所は「歌詞を当て直す」で、入力した歌詞から当て直せます (五線譜で手直しした歌詞は当て直した結果に置き換わります)',
-                  true, { action: { label: '歌詞を当て直す', fn: openRealign } });
-    }
 }
 
 // ---------------------------------------------------------------------------
