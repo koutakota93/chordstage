@@ -992,9 +992,6 @@ html[data-theme^="m-"][data-theme$="-light"] .key-strip { background:var(--c-pan
         .abcjs-note, .abcjs-rest { cursor: pointer; }
         .abcjs-note_selected, .abcjs-note_selected * { fill: var(--c-acc2) !important; stroke: var(--c-acc2) !important; }
         #abc-audio { margin-bottom: 1rem; }
-        #sheet-part [aria-pressed=true] { background: var(--c-acc2); }
-        #tab-sheet.keys-part .side > :not(#keys-tools), #tab-sheet.keys-part .key-strip, #tab-sheet.keys-part #staff-pending,
-        #tab-sheet.keys-part #abc-audio, #tab-sheet.keys-part #abc-editor, #tab-sheet.keys-part #btn-abc-audio { display: none !important; }
         #abc-editor { font-family: monospace; font-size: 14px; padding: 0.5rem; border: 1px solid var(--c-border2); border-radius: 4px; resize: vertical; background: var(--c-panel); color: white; width: 100%; box-sizing: border-box; margin-top: 1rem; min-height: 150px; }
         .help { color: var(--c-m1); font-size: 0.85rem; }
         kbd { background: var(--c-border); border: 1px solid var(--c-border2); border-radius: 3px; padding: 0 0.3rem; font-size: 0.8rem; }
@@ -1658,7 +1655,6 @@ html[data-theme^="m-"][data-theme$="-light"] .key-strip { background:var(--c-pan
                         <input type="checkbox" id="opt-autosec" hidden checked>  <!-- 区切り方の選択 (下の「セクションの区切り方」) と連動 -->
                         <label class="opt-vocal" title="歌詞の欄が空のとき、曲名から歌詞を自動で探して当てはめます (見つからなければ歌詞なし)"><input type="checkbox" id="opt-autolyrics" checked> 📝 歌詞を自動で探す</label>
                     </div>
-                    <div class="opt-list"><label title="曲の中のピアノ・エレピ・オルガン・シンセの音だけを聴き取り、両手で弾ける 2 段のピアノ譜にします。五線譜の画面で見られます"><input type="checkbox" id="opt-keys"> 🎹 ピアノ・シンセをピアノ譜にする <span class="opt-note" id="note-keys"></span></label></div>
                     <div class="opt-note" id="note-instrumental" hidden>インストの曲では、歌と伴奏の分離・歌詞の入力はしません (いちばん目立つ旋律を書き起こします。アドリブソロなどは下書きとして直してください)</div>
                 </section>
 
@@ -1967,17 +1963,6 @@ html[data-theme^="m-"][data-theme$="-light"] .key-strip { background:var(--c-pan
     <!-- Tab 3: Sheet Music -->
     <div id="tab-sheet" class="tab-content split-view">
         <aside class="side">
-        <div class="panel" id="keys-tools" hidden>
-            <div class="panel-row">
-                <span class="row-label">ピアノ譜の書き出し</span>
-                <button class="tool-btn keys-export" data-fmt="pdf">PDF</button>
-                <button class="tool-btn keys-export" data-fmt="mscz">MuseScore</button>
-                <button class="tool-btn keys-export" data-fmt="musicxml">MusicXML</button>
-                <button class="tool-btn keys-export" data-fmt="mid">MIDI</button>
-            </div>
-            <p class="help" id="keys-note"></p>
-            <p class="help">音符をクリックすると、その位置から再生します。キーを変えると、譜面も書き出しも移調します。音符を直すときは MuseScore で開いてください。小節線・拍子・コードを直すと、ピアノ譜にも反映されます。</p>
-        </div>
         <div class="panel sheet-toolbar">
             <div class="panel-row">
                 <span class="row-label">編集</span>
@@ -2060,10 +2045,6 @@ html[data-theme^="m-"][data-theme$="-light"] .key-strip { background:var(--c-pan
         </aside>
         <div class="main">
         <div class="panel-row" id="sheet-view-controls">
-            <span class="shift-group" id="sheet-part" role="group" aria-label="表示する譜面" hidden>
-                <button class="tool-btn" type="button" data-part="vocal" aria-pressed="true">メロディ</button>
-                <button class="tool-btn" type="button" data-part="keys" aria-pressed="false">🎹 ピアノ譜</button>
-            </span>
             <button class="tool-btn" id="sheet-fullscreen" type="button" aria-pressed="false">全画面</button>
             <label>ページ横幅
                 <select id="sheet-width">
@@ -5005,7 +4986,6 @@ function renderSheet({ force = false } = {}) {
     if (typeof ABCJS === 'undefined') return;
     if (!force && !$('tab-sheet').classList.contains('active')) { sheetDirty = true; return; }
     sheetDirty = false;
-    if (pianoSheet.on) { renderPianoSheet(); return; }
     const text = $('abc-editor').value;
     if (!text.trim()) { $('paper').innerHTML = ''; visualObj = null; return; }
 
@@ -5061,88 +5041,6 @@ function renderSheet({ force = false } = {}) {
     restoreSelectionHighlight();
     setupSynth();
     if (wavesurfer && wavesurfer.getDuration()) highlightPlayingNote(wavesurfer.getCurrentTime());
-}
-
-// ---------------------------------------------------------------------------
-// ピアノ譜 (解析前に「ピアノ・シンセをピアノ譜にする」を選んだ曲)。今の小節・コードに合わせてサーバーが組む
-// ---------------------------------------------------------------------------
-const pianoSheet = { on: false, notes: [] };  // notes: [開始秒, 終了秒, 音符の要素の配列]
-
-function setSheetPart(part) {
-    pianoSheet.on = part === 'keys' && !!state.song?.keys;
-    $('tab-sheet').classList.toggle('keys-part', pianoSheet.on);
-    $('keys-tools').hidden = !pianoSheet.on;
-    $('sheet-part').hidden = !state.song?.keys;
-    document.querySelectorAll('#sheet-part [data-part]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.part === 'keys') === pianoSheet.on)));
-}
-
-async function renderPianoSheet() {
-    const song = state.song, shift = state.transpose || 0;
-    visualObj = null;  // メロディの譜面の操作 (音符の選択・編集) は効かないようにする
-    state.selection = null;
-    pianoSheet.notes = [];
-    try {
-        if (saveTimer) await saveNow();  // 直したばかりの小節・コードも譜面に入れる
-        const res = await fetch(API_BASE + `/api/library/${song.job_id}/keys?shift=${shift}`);
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.detail || `サーバーエラー (${res.status})`);
-        if (!pianoSheet.on || state.song !== song || shift !== (state.transpose || 0)) return;  // 待っている間に切り替えた
-        const paper = $('paper'), style = getComputedStyle(paper);
-        const available = paper.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-        const narrow = available < 700, scale = (narrow ? 0.8 : 1) * sheetZoom / 100, width = Math.max(260, available / scale);
-        const obj = ABCJS.renderAbc('paper', data.abc, {
-            ...(narrow || sheetZoom !== 100
-                ? { scale, staffwidth: width, wrap: { minSpacing: 1.4, maxSpacing: 2.6, preferredMeasuresPerLine: Math.max(1, Math.floor(width / 330)) } }
-                : { responsive: 'resize', staffwidth: naturalStaffWidth(data.abc) }),
-            add_classes: true,
-            clickListener: (el) => {
-                const hit = data.spans.find(([at]) => at >= el?.startChar && at < el?.endChar);
-                if (hit) seekTo(hit[1], wavesurfer.isPlaying());
-            },
-        })[0];
-        boxSectionLabels(paper);
-        pianoSheet.notes = data.spans.map(([at, a, b]) => {
-            const el = obj.getElementFromChar(at);
-            return el && !el.rest ? [a, b, (el.abselem?.elemset || []).filter(Boolean)] : null;
-        }).filter(Boolean);
-        $('keys-note').textContent = data.count
-            ? `聴き取った音: ${data.count}` + (data.dropped ? `（片手で押さえきれない ${data.dropped} 音は省きました）` : '')
-            : 'ピアノやシンセの音は見つかりませんでした';
-        if (wavesurfer?.getDuration()) highlightPianoSheet(wavesurfer.getCurrentTime());
-    } catch (e) {
-        $('paper').textContent = '';
-        showToast('ピアノ譜を表示できませんでした: ' + e.message, true);
-    }
-}
-
-function highlightPianoSheet(t) {
-    t -= latency();
-    let first = null;
-    for (const [a, b, els] of pianoSheet.notes) {
-        const on = a <= t && t < b;
-        if (on && !first) first = els[0];
-        els.forEach(e => e.classList.toggle('playing-note', on));
-    }
-    if (first && !sheetPedalEnabled() && wavesurfer.isPlaying() && $('tab-sheet').classList.contains('active')) {
-        const box = scrollHost('tab-sheet').getBoundingClientRect(), r = first.getBoundingClientRect();
-        if (r.top < box.top + 80 || r.bottom > box.bottom - 120) first.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    }
-}
-
-async function exportPianoSheet(btn) {
-    const fmt = btn.dataset.fmt;
-    btn.disabled = true;
-    try {
-        if (saveTimer) await saveNow();
-        const res = await fetch(API_BASE + `/api/library/${state.song.job_id}/keys/export?fmt=${fmt}&shift=${state.transpose || 0}`);
-        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || `変換エラー (${res.status})`);
-        downloadBlob(await res.blob(), `${baseName()}-ピアノ譜.${fmt}`);
-        showToast('ピアノ譜をダウンロードしました');
-    } catch (e) {
-        showToast(e.message, true);
-    } finally {
-        btn.disabled = false;
-    }
 }
 
 function restoreSelectionHighlight() {
@@ -5662,7 +5560,6 @@ function highlightPlayingChord(t) {
 }
 
 function highlightPlayingNote(t) {
-    if (pianoSheet.on) { highlightPianoSheet(t); return; }
     if (!hasNoteMap() || !visualObj) return;
     t -= latency();  // スピーカーの遅れの分だけ、表示を遅らせる
     highlightPlayingChord(t);
@@ -6533,8 +6430,6 @@ async function checkServer() {
         $('btn-export-mscz').title = caps.musescore ? '' : 'MuseScore 4 がインストールされていません';
         $('youtube-url').disabled = !caps.youtube;
         if (!caps.youtube) $('youtube-url').placeholder = 'YouTube 読み込みには yt-dlp のインストールが必要です';
-        $('opt-keys').disabled = !caps.keys;
-        $('note-keys').innerText = caps.keys ? '(解析の時間が曲の長さの 3 倍ほど増えます)' : '(未インストール)';
         for (const [name, ok] of Object.entries({ demucs: caps.demucs, whisper: caps.whisper })) {
             const box = $('opt-' + name);
             box.disabled = !ok;
@@ -6727,7 +6622,7 @@ function draftBody() {
     return {
         sections: pre.sections, end: pre.end, base: state.preBase || null,
         lyrics_text: $('lyrics-input').value, lyrics_meta: state.lyricsMeta || null,
-        options: { instrumental: $('opt-instrumental').checked, demucs: $('opt-demucs').checked, whisper: $('opt-whisper').checked, autosec: $('opt-autosec').checked, autolyrics: $('opt-autolyrics').checked, keys: $('opt-keys').checked },
+        options: { instrumental: $('opt-instrumental').checked, demucs: $('opt-demucs').checked, whisper: $('opt-whisper').checked, autosec: $('opt-autosec').checked, autolyrics: $('opt-autolyrics').checked },
     };
 }
 async function saveDraftNow(keepalive = false) {
@@ -6762,7 +6657,7 @@ async function resumeDraft(m, doneMsg = '') {
         if (typeof dr.lyrics_text === 'string') $('lyrics-input').value = dr.lyrics_text;
         if (dr.lyrics_meta) state.lyricsMeta = dr.lyrics_meta;
         const o = dr.options || {};
-        for (const k of ['instrumental', 'demucs', 'whisper', 'autosec', 'autolyrics', 'keys']) {
+        for (const k of ['instrumental', 'demucs', 'whisper', 'autosec', 'autolyrics']) {
             const box = $('opt-' + k);
             if (typeof o[k] === 'boolean' && box && !box.disabled) box.checked = o[k];
         }
@@ -6835,7 +6730,6 @@ async function analyze() {
         formData.append('instrumental', instrumental);
         formData.append('demucs', !instrumental && $('opt-demucs').checked);
         formData.append('whisper', !instrumental && $('opt-whisper').checked);
-        formData.append('keys', $('opt-keys').checked);
         formData.append('auto_sections', $('opt-autosec').checked);
         formData.append('auto_lyrics', $('opt-autolyrics').checked);
         formData.append('lyrics_text', instrumental ? '' : $('lyrics-input').value);
@@ -6941,7 +6835,6 @@ async function loadSong(data, { reloadAudio = true, keepHistory = false } = {}) 
     if (!keepHistory) { savePoints.length = 0; editHistory.undo = []; editHistory.redo = []; updateHistoryButtons(); state.pickedBar = null; state.staffEdit = false; }
     $('abc-editor').value = (data.abc_notation || '').trim();
     updateInstrumentalButton();
-    setSheetPart(keepHistory && pianoSheet.on ? 'keys' : 'vocal');
     // 歌詞行 (w:) は開くたびに作り直す (以前の版の「*」は休符の後で歌詞がずれるため「~」にする)
     repairLyricReadings(state.song);
     if (hasNoteMap() && state.song.lyric_syllables.length) applyLyricSyllables();
@@ -12506,7 +12399,7 @@ function toggleAccentInText(u, chordEl, box) {
 }
 
 // 左の操作パネルを見出しで開閉する (開いているパネルは覚えておく)。最初はよく使うものだけ開く
-const PANEL_DEFAULT_OPEN = new Set(['chord-rhythm-panel', 'sheet-toolbar', 'chord-check-panel', 'keys-tools']);
+const PANEL_DEFAULT_OPEN = new Set(['chord-rhythm-panel', 'sheet-toolbar', 'chord-check-panel']);
 function setupCollapsiblePanels() {
     let saved = {};
     try { saved = JSON.parse(localStorage.getItem('chordai.panels') || '{}'); } catch (e) { /* 保存できない環境 */ }
@@ -16500,7 +16393,7 @@ async function reanalyzeSong(id, title) {
             sections, end: d.end || null, base: s.base || null,
             lyrics_text: s.lyrics_text || '', lyrics_meta: s.song_info || {},
             // 区切りがあれば「手動」にする (「自動」だと、曲の頭と終わりしか使われない)
-            options: { instrumental: !!s.instrumental, keys: !!s.keys, ...(sections.length ? { autosec: false } : {}) },
+            options: { instrumental: !!s.instrumental, ...(sections.length ? { autosec: false } : {}) },
         };
         const made = await fetch(API_BASE + `/api/library/${id}/redraft`, {
             method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(draft),
@@ -16657,7 +16550,7 @@ document.addEventListener('DOMContentLoaded', () => {
         updateAnalyzeButtons();
         if (state.preDraft) { renderSections(); if (state.preDraft.draftId) scheduleDraftSave(); }
     }));
-    for (const id of ['lyrics-input', 'opt-instrumental', 'opt-demucs', 'opt-whisper', 'opt-autosec', 'opt-autolyrics', 'opt-keys']) {
+    for (const id of ['lyrics-input', 'opt-instrumental', 'opt-demucs', 'opt-whisper', 'opt-autosec', 'opt-autolyrics']) {
         $(id)?.addEventListener('change', () => { if (state.preDraft?.draftId) scheduleDraftSave(); });
     }
 
@@ -17042,8 +16935,6 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }));
     document.querySelectorAll('.pitch-btn').forEach(b => b.addEventListener('click', () => pressPitch(b.dataset.letter)));
-    document.querySelectorAll('#sheet-part [data-part]').forEach(b => b.addEventListener('click', () => { setSheetPart(b.dataset.part); renderSheet(); }));
-    document.querySelectorAll('.keys-export').forEach(b => b.addEventListener('click', () => exportPianoSheet(b)));
     $('btn-set-length').addEventListener('click', setSelectedNoteLength);
     $('btn-realign-lyrics').addEventListener('click', openRealign);
     $('btn-reanalyze').addEventListener('click', () => reanalyzeSong(state.song?.job_id, songInfo().title || baseName()));
