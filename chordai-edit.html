@@ -14,7 +14,7 @@
     const realFetch = window.fetch.bind(window);
     const SKEY = 'chordai-edit.settings';
     // ChordAI本体の設定(操作パネルの配置・テーマ)。build_edit.py が backend/settings.json から埋め込む。本体で変わったら次の再生成で反映される
-    const BAKED = {"tablet_panel": {"w": 240, "h": 34, "fs": 0.85, "cols": 2, "notes": false, "collapsed": false, "off": ["prev", "next", "up", "down"], "layout": {"chord": {"mv-l8": [4, 0], "mv-r8": [4, 1], "mv-l16": [3, 0], "mv-r16": [3, 1], "add": [5, 0], "rename": [2, 0], "delete": [5, 1]}, "lyric": {"ly-l": [5, 0], "ly-r": [5, 1], "send-l": [1, 0], "send-r": [1, 1], "send-ok": [0, 0], "send-cancel": [0, 1], "ly-edit": [3, 0], "ly-spread": [3, 1], "ly-rl": [2, 0], "ly-rr": [2, 1]}, "bar": {"direction": 0, "bar-up": 1, "bar-down": 3, "range": 2, "copy": 4, "paste": 5, "range-menu": 6, "range-del": 7}}, "dock": "side", "maxvh": 36, "cw": 96}, "theme": "m-emerald", "engine": "refined"};
+    const BAKED = {"tablet_panel": {"w": 240, "h": 34, "fs": 0.85, "cols": 2, "notes": false, "collapsed": false, "off": ["prev", "next", "up", "down"], "layout": {"chord": {"mv-l8": [4, 0], "mv-r8": [4, 1], "mv-l16": [3, 0], "mv-r16": [3, 1], "add": [5, 0], "rename": [2, 0], "delete": [5, 1]}, "lyric": {"ly-l": [5, 0], "ly-r": [5, 1], "send-l": [1, 0], "send-r": [1, 1], "send-ok": [0, 0], "send-cancel": [0, 1], "ly-edit": [3, 0], "ly-spread": [3, 1], "ly-rl": [2, 0], "ly-rr": [2, 1]}, "bar": {"direction": 0, "bar-up": 1, "bar-down": 3, "range": 2, "copy": 4, "paste": 5, "range-menu": 6, "range-del": 7}}, "dock": "side", "maxvh": 36, "cw": 96}, "theme": "m-emerald", "engine": "sheetsage2"};
     try {
         const sig = JSON.stringify(BAKED);
         if (localStorage.getItem(SKEY + '.base') !== sig) {
@@ -1357,12 +1357,13 @@ html[data-theme^="m-"][data-theme$="-light"] .key-strip { background:var(--c-pan
 .m3 body > footer .play-btn { min-width:88px; border-radius:22px }
 .m3 .speed-box { font-size:0 }
 .m3 #waveform { position:relative; order:2; flex:1 1 160px; min-width:0; height:40px; margin:0; overflow:hidden }
-.m3 #sec-markers { height:40px }
+.m3 #sec-markers { height:40px; overflow:hidden; overflow:clip }  /* 曲の終わり近くのセクション名が画面の外へ出て、ページ全体の幅を広げないように */
 .m3 .sec-marker span { display:none }
 .m3 .sec-marker:hover span { display:block }
 .m3 #time { order:3; white-space:nowrap; font-size:.875rem }
 .m3 #btn-sound { order:4 }
 .m3 #sound-pop { display:none; position:absolute; right:24px; bottom:calc(100% + 8px); z-index:50; width:320px; box-sizing:border-box; padding:16px; border:1px solid var(--c-border2); border-radius:12px; background:var(--c-solid,var(--c-panel)); box-shadow:0 8px 24px rgba(0,0,0,.4) }
+.m3 #sound-pop { max-width:calc(100vw - 32px) }
 .m3 #sound-pop.open { display:grid; gap:16px }
 .m3 .m3-sound-row { display:flex; gap:8px }
 .m3 .m3-sound-row .tool-btn { flex:1 }
@@ -1552,6 +1553,26 @@ html[data-theme^="m-"][data-theme$="-light"] .key-strip { background:var(--c-pan
 @media (max-width:760px) {
     .m3 body.tablet #tab-chords #m3-side { display:none !important }
     .m3 body.tablet .tabs { grid-column:1; grid-row:2; border-left:0 }
+}
+/* スマホ・タブレットで画面がズレないように: ページ自体は動かさず、スクロールは中の枠だけにする。はみ出しうるボタンの列は折り返す */
+@media screen {
+    html { height:100%; overflow:hidden }
+    html.m3 body { height:100vh; height:100dvh; overflow:hidden; overflow:clip; position:relative }
+}
+.m3 .analyze-row, .m3 .analyze-row #sec-start-btn, .m3 #tab-sheet .shift-group { flex-wrap:wrap }
+.m3 :is(.meter-menu, .flag-menu):not(.dir-menu) { box-sizing:border-box; max-width:min(22rem, calc(100vw - 16px)); max-height:calc(100vh - 16px); max-height:calc(100dvh - 16px); overflow-y:auto }
+@media (max-width:760px) { .m3 .nav-group { flex-wrap:wrap } }
+@media (max-width:760px) and (max-height:480px) {
+    /* 小さいスマホの横向き: 上下の帯を 1 段にして、画面の高さに収める */
+    .m3 body > header, .m3 body.tablet > header { flex-wrap:nowrap }
+    .m3 body > header .transpose-box { flex:1 1 0; min-width:0 }
+    .m3 .tab-btn, .m3 body.tablet .tab-btn { flex-direction:row; min-height:44px }
+    .m3 .tab-btn.active::after { content:none }
+    .m3 .tab-btn.active::before { background:var(--c-acc) }
+    .m3 body > footer { flex-wrap:nowrap }
+    .m3 .nav-group { flex:0 0 auto; flex-wrap:nowrap }
+    .m3 #waveform { flex:1 1 0 }
+    .m3 body.tablet .split-view .side { max-height:24dvh }
 }
 </style>
 <!-- M3-LAYOUT-END -->
@@ -7593,6 +7614,16 @@ function updateSolidColor() {
     document.documentElement.style.setProperty('--c-solid', `rgb(${out.map(x => Math.round(Math.min(255, x))).join(', ')})`);
 }
 new MutationObserver(updateSolidColor).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+// ボタンや小節のそばに出すメニューを、画面の中に収める (ページ全体はスクロールしないので、はみ出すと押せなくなる)
+new MutationObserver((list) => {
+    for (const el of list.flatMap(m => [...m.addedNodes])) {
+        if (!el.matches?.('.meter-menu, .flag-menu') || getComputedStyle(el).position !== 'absolute') continue;
+        const r = el.getBoundingClientRect();
+        if (r.right > innerWidth - 8 || r.left < 8) el.style.left = `${Math.max(8, innerWidth - 8 - r.width)}px`;
+        const b = el.getBoundingClientRect();  // 横にずらすと幅と高さが変わることがある
+        if (b.bottom > innerHeight - 8) el.style.top = `${Math.max(8, innerHeight - 8 - b.height)}px`;
+    }
+}).observe(document.body, { childList: true });
 document.addEventListener('DOMContentLoaded', updateSolidColor);
 
 // ---- Option (歌詞) / Shift (コード) を押している間の操作ガイド ----
