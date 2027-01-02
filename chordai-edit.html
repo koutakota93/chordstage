@@ -1772,7 +1772,7 @@ html[data-theme^="m-"][data-theme$="-light"] .key-strip { background:var(--c-pan
             <div class="panel-row"><label>歌 <input type="text" id="info-artist" class="info-input"></label></div>
             <div class="panel-row"><label>作詞 <input type="text" id="info-lyricist" class="info-input"></label></div>
             <div class="panel-row"><label>作曲 <input type="text" id="info-composer" class="info-input"></label></div>
-            <div class="panel-row"><button class="tool-btn" id="btn-reanalyze" title="保存してある音源から解析し直します。元の曲は残り、新しい曲として追加されます">↻ この曲を解析し直す</button></div>
+            <div class="panel-row"><button class="tool-btn" id="btn-reanalyze" title="音源・歌詞・セクションの区切りをスタジオに読み込みます。直してから解析できます (元の曲は残ります)">↻ スタジオで直して解析し直す</button></div>
             <div class="panel-row"><button class="tool-btn song-only" id="btn-instrumental"></button></div>
         </div>
         <div class="panel" id="section-panel">
@@ -6743,9 +6743,10 @@ async function saveDraftNow(keepalive = false) {
 }
 
 // 一覧の「区切り中」の曲を開いて、区切りの続きをする (失敗・中断した曲も、音源があればここから解析し直せる)
-async function resumeDraft(m) {
+// doneMsg: 再解析の準備で開いたときの知らせ (歌詞や設定から見直せるよう、区切りの欄へは移動しない)
+async function resumeDraft(m, doneMsg = '') {
     if (saveTimer) await saveNow();
-    showToast('区切り中の曲を開いています…');
+    if (!doneMsg) showToast('区切り中の曲を開いています…');
     try {
         const blob = await fetchAudioBlob(API_BASE + shiftedUrl(`/api/jobs/${m.id}/source`, 0));
         const file = new File([blob], m.filename || `${m.title || '曲'}.mp3`, { type: blob.type || 'audio/mpeg' });
@@ -6769,8 +6770,8 @@ async function resumeDraft(m) {
         syncSecModeUi();
         renderSections();
         updateAnalyzeButtons();
-        await startSectioning();
-        showToast(`「${m.title || '曲'}」の区切りの続きを開きました (${pre.sections.length} セクション)`);
+        if (doneMsg) window.scrollTo({ top: 0 }); else await startSectioning();
+        showToast(doneMsg || `「${m.title || '曲'}」の区切りの続きを開きました (${pre.sections.length} セクション)`);
     } catch (e) {
         showToast('開けませんでした: ' + e.message, true);
     }
@@ -8113,7 +8114,7 @@ function renderLibrary() {
             <div class="lib-actions">
                 <button class="tool-btn" data-act="complete" aria-pressed="${!!m.completed}" style="${m.completed ? 'border-color:#10b981' : ''}">${m.completed ? '✓ 完成済み' : '完成にする'}</button>
                 <button class="tool-btn" data-act="open">開く</button>
-                <button class="tool-btn" data-act="reanalyze" ${m.jazz?"hidden":""} title="保存してある音源から解析し直します (元の曲は残ります)">再解析</button>
+                <button class="tool-btn" data-act="reanalyze" ${m.jazz?"hidden":""} title="音源・歌詞・セクションの区切りをスタジオに読み込みます。直してから解析できます (元の曲は残ります)">再解析</button>
                 <button class="tool-btn" data-act="rename">名前変更</button>
                 <button class="tool-btn danger" data-act="delete">削除</button>
             </div>`;
@@ -16475,46 +16476,42 @@ async function rebarSong(meters, { beforeRender = null } = {}) {
 // 保存した曲で、0.5 拍 (8分音符の裏) で変わるコードを判定して、コードの位置を直す
 
 // ---------------------------------------------------------------------------
-// 再解析 (保存してある音源から解析し直す。元の曲は残し、新しい曲として追加する)
+// 再解析: 元の曲から音源・歌詞の原文・セクションの区切りだけを写し、スタジオで直してから解析する (元の曲は残る)
 // ---------------------------------------------------------------------------
+let redrafting = false;
 async function reanalyzeSong(id, title) {
     if (!id) { showHint('保存した曲でのみ使えます'); return; }
-    if (!confirmAction(`「${title || '曲'}」を解析し直しますか？\n\n保存してある音源と歌詞の原文を使って、最初から解析します (数分かかります)。\n元の曲はそのまま残り、「(再解析)」の付いた新しい曲として追加されます。`, { label: `「${title || '曲'}」を解析し直す`, redo: () => reanalyzeSong(id, title) })) return;
-    if (state.song?.job_id === id && saveTimer) await saveNow();
-    switchTab('studio');
-    $('warnings').innerHTML = '';
-    const btn = $('analyze-btn');
-    btn.disabled = true;
-    const progressId = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()).replace(/[^a-zA-Z0-9]/g, '');
-    $('progress-card').classList.remove('error');
+    if (redrafting) return;
+    if ($('analyze-btn').dataset.busy === '1') { showToast('解析中です。終わってから再解析を始めてください', true); return; }
+    redrafting = true;
     try {
-        // 解析はサーバーの裏で進む (画面を閉じても続き、終わると「保存した曲」に入る)
-        const res = await fetch(API_BASE + `/api/library/${id}/reanalyze`, {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ demucs: $('opt-demucs').checked, whisper: $('opt-whisper').checked, progress_id: progressId,
-                ...($('opt-keys').checked ? { keys: true } : {}),
-                ...($('opt-instrumental').checked ? { instrumental: true } : {}) }),  // 省略時は元の曲 (インストかどうか) を引き継ぐ
+        if (saveTimer) await saveNow();
+        showToast('再解析の準備をしています…');
+        const res = await fetch(API_BASE + '/api/library/' + id);
+        const s = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(s.detail || `サーバーエラー (${res.status})`);
+        const d = s.section_draft?.sections?.length ? s.section_draft : { sections: s.sections || [], end: s.sections_end };
+        let sections = d.sections;
+        if (!sections.length) {  // 区切らずに解析した曲: コード譜の見出しを区切りにする
+            const bars = s.bars || [], names = sectionNames(bars);
+            sections = bars.map((b, i) => names[i] ? { name: names[i], start: b.start } : null).filter(Boolean);
+        }
+        const draft = {
+            sections, end: d.end || null, base: s.base || null,
+            lyrics_text: s.lyrics_text || '', lyrics_meta: s.song_info || {},
+            // 区切りがあれば「手動」にする (「自動」だと、曲の頭と終わりしか使われない)
+            options: { instrumental: !!s.instrumental, keys: !!s.keys, ...(sections.length ? { autosec: false } : {}) },
+        };
+        const made = await fetch(API_BASE + `/api/library/${id}/redraft`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(draft),
         });
-        const started = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(started.detail || `サーバーエラー (${res.status})`);
-        await waitForJob(started.job_id);
-        const dres = await fetch(API_BASE + '/api/library/' + started.job_id);
-        const data = await dres.json().catch(() => ({}));
-        if (!dres.ok) throw new Error(data.detail || `サーバーエラー (${dres.status})`);
-        state.file = null;
-        state.youtubeUrl = '';
-        await loadSong(data, { reloadAudio: true });
-        $('warnings').innerHTML = (data.warnings || []).map(w => `<div>⚠ ${escapeHtml(w)}</div>`).join('');
-        showToast('解析し直しました (元の曲も「保存した曲」に残っています)');
-        switchTab('chords');
+        const m = await made.json().catch(() => ({}));
+        if (!made.ok) throw new Error(m.detail || `サーバーエラー (${made.status})`);
+        await resumeDraft(m, `「${title || '曲'}」の音源・歌詞・区切り (${sections.length} セクション) を読み込みました。直してから「AI解析を開始」を押してください`);
     } catch (e) {
-        $('progress-card').classList.add('error');
-        $('header-progress').classList.remove('show');
-        const msg = e.message.startsWith('Failed to fetch') ? '通信エラー: 解析サーバーとの接続が切れました' : e.message;
-        $('warnings').innerHTML = `<div class="error-box">❌ ${escapeHtml(msg)}</div>`;
-        showToast(msg, true);
+        showToast('再解析の準備ができませんでした: ' + e.message, true);
     } finally {
-        btn.disabled = !(state.file || state.youtubeUrl);
+        redrafting = false;
     }
 }
 
