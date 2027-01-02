@@ -75,7 +75,7 @@
                 }
                 i = j + 1; continue;
             }
-            if (!/\s/.test(ch)) { words.push({ ch, pos }); pos += u; }
+            if (!/\s/.test(ch)) { words.push({ ch, pos, of: chords.length - 1 }); pos += u; }
             i++;
         }
         return { chords, words, s16 };
@@ -103,6 +103,15 @@
                 if (pm) { mt = pm[1]; seg = seg.slice(pm[0].length); }
                 const slots = slotsOf(mt), slotSec = 30 / bpm, start = bars.length ? bars[bars.length - 1].end : 0, dur = slots * slotSec;
                 const p = parseBarBody(seg);
+                // 歌詞のある小節のコードの位置: 長さを書いてあればその位置、書いていない 2 つのコードは小節の頭と半分 (コード譜の決まり)
+                if (p.words.length) {
+                    const ann = parseAnnotatedSeg(seg, slots);
+                    const want = ann?.length === p.chords.length ? ann.map(c => c.slot) : p.chords.length === 2 && p.words[0].of >= 0 ? [0, slots] : null;
+                    if (want) {
+                        for (const w of p.words) if (w.of >= 0) w.pos = Math.min(w.pos - p.chords[w.of].pos + want[w.of], (want[w.of + 1] ?? slots * 2) - 1);
+                        p.chords.forEach((c, i) => { c.pos = want[i]; });
+                    }
+                }
                 const u16 = slotSec / 2;
                 const at = (pos) => start + Math.min(pos, slots * 2 - 1) * u16;
                 const cs = p.chords.map((c, ci) => ({ name: c.name, beat: Math.floor(c.pos / 4), start: at(c.pos), end: 0, alts: [{ name: c.name, p: 1 }],
@@ -682,6 +691,10 @@ html[data-theme^="m-"][data-theme$="-light"] .key-strip { background:var(--c-pan
         .meter-menu { position: absolute; z-index: 1500; background: var(--c-panel); border: 1px solid var(--c-border2); border-radius: 8px; padding: 0.35rem; display: flex; flex-wrap: wrap; gap: 0.25rem; max-width: 19rem; box-shadow: 0 6px 20px rgba(0,0,0,0.5); }
         .meter-menu.mm-col { flex-direction: column; flex-wrap: nowrap; min-width: 15rem; }
         .meter-menu.mm-col button { text-align: left; padding: 0.45rem 0.6rem; }
+        .meter-menu.mm-bar { flex-direction: column; flex-wrap: nowrap; }
+        .meter-menu .mm-row { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+        .meter-menu .mm-row span { flex-basis: 100%; font-size: 0.72rem; color: var(--c-m1); }
+        .meter-menu .mm-row button { flex: 1 1 auto; text-align: center; white-space: nowrap; }
         .meter-menu .mm-title { flex-basis: 100%; font-size: 0.72rem; color: var(--c-m1); margin-bottom: 0.1rem; }
         .meter-menu .mm-mode { flex-basis: 100%; display: flex; flex-direction: column; gap: 0.15rem; font-size: 0.75rem; color: var(--c-t2); margin-bottom: 0.2rem; }
         .meter-menu button { background: var(--c-border); color: var(--c-btn-text); border: 1px solid var(--c-border2); border-radius: 4px; padding: 0.2rem 0.45rem; cursor: pointer; font-size: 0.8rem; }
@@ -707,6 +720,7 @@ html[data-theme^="m-"][data-theme$="-light"] .key-strip { background:var(--c-pan
         #pick-move-bar[hidden] { display: none; }
         #pick-move-bar button { border: 0; border-radius: 8px; padding: 0.5rem 1rem; font-size: 1rem; font-weight: bold; background: #1f1300; color: #fbbf24; }
         body.tablet .meter-menu button { padding: 0.75rem 1rem; font-size: 1.05rem; }
+        body.tablet .meter-menu .mm-row button { padding-inline: 0.5rem; }
         body.tablet .meter-menu { max-width: 92vw; }
         /* 選んだ小節のそばに出す「コピー / 貼り付け」 */
         .bar-pop { flex-wrap: nowrap; }
@@ -4062,12 +4076,13 @@ function highlightChordProPosition(t) {
 
 // プレビューの 1 行を直接編集する (Enter / 欄の外をクリックで確定、Esc で取り消し)
 // コード譜の 1 行を書き換えて確定する (手直しの文として保存し、五線譜にも反映する)
-function commitChordProLine(lines, li, value, message) {
+function commitChordProLine(lines, li, value, message, tidy = false) {
     recordHistory();
-    const s = state.song;
+    const s = state.song, before = tidy ? chordProOutput() : null;
     if (s.chordpro_text == null) { s.chordpro_base = s.chordpro_prev = chordProText(); s.chordpro_format = CHORDPRO_FORMAT; }  // 手直しの基準 (直す前の自動の文)
     lines[li] = value;
     s.chordpro_text = lines.join('\n');
+    if (tidy) tidyRhythms(before);
     scheduleSave();
     showToast(message);
     renderChordProPreview();
@@ -4130,7 +4145,7 @@ function editSelectedLyric() {
             // 歌詞を消したときは、そのコードの長さを - で埋める (伴奏だけの所と同じ書き方)。長さを併記してあれば埋めない
             const text = value ? (rhythmOnly ? keepRhythm(current) + value : value) : (rhythmOnly ? current : hasLength ? '' : chordLengthDashes(s.bars[sel.bar], sel.idx));
             commitChordProLine(lines, li, line.slice(0, start) + text + line.slice(end),
-                `${sel.bar + 1}小節目の歌詞を「${value.trim() || '(なし)'}」にしました`);
+                `${sel.bar + 1}小節目の歌詞を「${value.trim() || '(なし)'}」にしました`, true);
         } else {
             renderChordProPreview();
         }
@@ -4155,10 +4170,10 @@ function editSelectedLyric() {
 //   ⌥→: このコードの最後の 1 音を次のコードへ   [G]うえお[D]か → [G]うえ[D]おか
 // 動くのはこのコードの文字だけ (ほかのコードの文字は押し出さない)。行・セクションの境目をまたいで前後の行へも移す
 const KANJI_CHAR = /[\u3400-\u9fff々〆ヶ]/;
-// (小さい「っ」「ッ」は 1 つの音として数えるので、前で区切ってよい)
-const LYRIC_NO_CUT_BEFORE = /[ぁぃぅぇぉゃゅょゎァィゥェォャュョヮーｰ)）、。，．,.!?！？」』〜~]/;
+// (小さい「っ」「ッ」と、伸ばす音「ー」は 1 つの音として数えるので、前で区切ってよい)
+const LYRIC_NO_CUT_BEFORE = /[ぁぃぅぇぉゃゅょゎァィゥェォャュョヮ)）、。，．,.!?！？」』〜~]/;
 function lyricCutAt(line, p) {
-    // line の p 文字目の前で区切ってよいか (漢字と (よみ) の間、( の直後、小さい「ゃ」「ー」などの前では区切らない)
+    // line の p 文字目の前で区切ってよいか (漢字と (よみ) の間、( の直後、小さい「ゃ」などの前では区切らない)
     if (p <= 0 || p >= line.length) return true;
     const prev = line[p - 1], ch = line[p];
     if (prev === '(' || prev === '（' || ch === '(' || ch === '（') return false;
@@ -4443,7 +4458,7 @@ async function shiftSelectedChordLyric(dir) {
     }
     line = dropUnneededRuby(line, wholeRubies(orig[li]));
     for (const k of [neighborLyricLine(lines, li, -1), neighborLyricLine(lines, li, 1)]) if (k >= 0) lines[k] = dropUnneededRuby(lines[k], wholeRubies(orig[k]));
-    commitChordProLine(lines, li, line, `${sel.bar + 1}小節目のコードの歌詞を 1 文字、${where}のコードへ移しました`);
+    commitChordProLine(lines, li, line, `${sel.bar + 1}小節目のコードの歌詞を 1 文字、${where}のコードへ移しました`, true);
 }
 
 // ---------------------------------------------------------------------------
@@ -4499,7 +4514,7 @@ function applyLyricEdits(lines, edits, message) {
     }
     for (const li of touched) lines[li] = dropUnneededRuby(lines[li], wholeRubies(orig[li]));
     const first = list[0].slot;
-    commitChordProLines(lines, message);
+    commitChordProLines(lines, message, true);
     selectChord(first.bar, first.idx);  // 動かした所の小節を選んでおく (画面は飛ばさない)
     return true;
 }
@@ -4748,7 +4763,7 @@ function finishLyricSend() {
     for (let li = Math.min(start.li, D.li); li <= Math.max(end.li, D.li); li++) lines[li] = dropUnneededRuby(lines[li], wholeRubies(orig[li]));
     state.lyricSend = null;
     state.barRange = null;
-    commitChordProLine(lines, D.li, lines[D.li], `歌詞「${moved.slice(0, 12)}${moved.length > 12 ? '…' : ''}」を ${D.bar + 1}小節目のコードへまとめて${dir > 0 ? '送りました' : '戻しました'}`);
+    commitChordProLine(lines, D.li, lines[D.li], `歌詞「${moved.slice(0, 12)}${moved.length > 12 ? '…' : ''}」を ${D.bar + 1}小節目のコードへまとめて${dir > 0 ? '送りました' : '戻しました'}`, true);
 }
 
 function editChordProLine(lineEl, li, caret) {
@@ -7605,10 +7620,18 @@ new MutationObserver(updateSolidColor).observe(document.documentElement, { attri
 new MutationObserver((list) => {
     for (const el of list.flatMap(m => [...m.addedNodes])) {
         if (!el.matches?.('.meter-menu, .flag-menu') || getComputedStyle(el).position !== 'absolute') continue;
-        const r = el.getBoundingClientRect();
-        if (r.right > innerWidth - 8 || r.left < 8) el.style.left = `${Math.max(8, innerWidth - 8 - r.width)}px`;
-        const b = el.getBoundingClientRect();  // 横にずらすと幅と高さが変わることがある
-        if (b.bottom > innerHeight - 8) el.style.top = `${Math.max(8, innerHeight - 8 - b.height)}px`;
+        // 見えている範囲 (拡大中・キーボード表示中は、画面より狭い)
+        const vv = window.visualViewport, x0 = (vv?.offsetLeft || 0) + 8, y0 = (vv?.offsetTop || 0) + 8;
+        const x1 = x0 - 16 + (vv?.width || innerWidth), y1 = y0 - 16 + (vv?.height || innerHeight);
+        const want = el.getBoundingClientRect().left;
+        el.style.maxHeight = `${y1 - y0}px`;
+        el.style.left = `${el.offsetLeft + x0 - want}px`;  // 左端に置いて、縮んでいない幅と高さを測る
+        const b = el.getBoundingClientRect();
+        el.style.left = `${el.offsetLeft + Math.max(0, Math.min(want, x1 - b.width) - b.left)}px`;
+        if (b.bottom > y1) {
+            const above = el.anchorTop - 4 - b.height;  // 下に入らないときは、押した所の上に出す (上にも入らなければ、下端にそろえる)
+            el.style.top = `${el.offsetTop + (above >= y0 ? above : Math.max(y0, y1 - b.height)) - b.top}px`;
+        }
     }
 }).observe(document.body, { childList: true });
 document.addEventListener('DOMContentLoaded', updateSolidColor);
@@ -9758,6 +9781,12 @@ function suggestSectionName(prev) {
     return m[2] === 'C' ? 'Interlude' : `${m[1]}-${'BC'[m[2] === 'A' ? 0 : 1]}`;
 }
 
+// セクション名を聞く (やめたら null)。タッチ操作の端末 (スマホ・タブレット) は、手入力ではなく、名前をタップで選ぶ画面にする
+async function askSectionName(title, value) {
+    if (!TABLET && !window.matchMedia?.('(pointer: coarse)').matches) return window.prompt(title, value);
+    return new Promise(done => openSecNamePicker(Object.assign(document.createElement('input'), { value }), done, () => done(null)));
+}
+
 async function addSectionAtBar(bi) {
     const s = state.song, bar = s?.bars[bi];
     if (!bar) return;
@@ -9765,14 +9794,7 @@ async function addSectionAtBar(bi) {
     if (!d) return;
     if (d.sections.some(x => Math.abs(x.start - bar.start) < 0.08)) { showHint(`${bi + 1}小節目の頭には、すでに区切りがあります`); return; }
     const prev = [...d.sections].reverse().find(x => x.start < bar.start);
-    // タッチ操作の端末 (スマホ・タブレット) は、手入力ではなく、名前をタップで選ぶ画面にする
-    const touch = TABLET || window.matchMedia?.('(pointer: coarse)').matches;
-    const name = touch
-        ? await new Promise(done => {
-            const box = Object.assign(document.createElement('input'), { value: suggestSectionName(prev?.name) });
-            openSecNamePicker(box, done, () => done(null));
-        })
-        : window.prompt(`${bi + 1}小節目の頭から始まる新しいセクションの名前`, suggestSectionName(prev?.name));
+    const name = await askSectionName(`${bi + 1}小節目の頭から始まる新しいセクションの名前`, suggestSectionName(prev?.name));
     if (name === null) return;
     const nm = name.trim() || suggestSectionName(prev?.name);
     await applySectionEdit(dd => { dd.sections.push({ name: nm, start: bar.start, meter: '', tempo: '' }); },);
@@ -9790,7 +9812,10 @@ function openSectionMenu(headEl) {
     if (idx < 0) { showHint('この見出しに対応する区切りが見つかりません (小節線をクリックして、新しい区切りを作れます)'); return; }
     const cur = d.sections[idx].name || '';
     const acts = [];
-    // メニューは 3 つだけ: 移動先の小節を選ぶ / この区切りを消す / 今の区切りに合わせて再解析
+    acts.push(['✏️ 名前を変える', async () => {
+        const nm = (await askSectionName(`「${cur || '名前なし'}」の新しい名前`, cur))?.trim();
+        return nm && nm !== cur ? (dd) => { dd.sections[idx].name = nm; } : null;
+    }]);
     if (idx > 0) {
         acts.push(['📍 移動先の小節を選ぶ', () => { startPickMove({ kind: 'section', idx, name: cur }); return null; }]);
         acts.push(['🗑 この区切りを消す', () => [(dd) => { dd.sections.splice(idx, 1); }], false, true]);
@@ -9812,7 +9837,7 @@ function openSectionMenu(headEl) {
         if (!b) return;
         menu.remove();
         document.removeEventListener('mousedown', close, true);
-        const res = acts[Number(b.dataset.a)][1]();
+        const res = await acts[Number(b.dataset.a)][1]();
         if (!res) return;
         await applySectionEdit(Array.isArray(res) ? res[0] : res);
     });
@@ -10485,7 +10510,7 @@ function reassignRunLyrics(run, rubyShown) {
 //   文字が違う → コード譜の歌詞から音 (1 拍ずつ) を作り直して、小節の音符に付け直す
 // ---------------------------------------------------------------------------
 const LYR_PUNCT = new Set([...'、。，．,.!！?？・…「」『』〜~♪:：;；"\'“”‘’']);
-const LYR_ATTACH = new Set([...'ゃゅょぁぃぅぇぉゎャュョァィゥェォヮっッー']);
+const LYR_ATTACH = new Set([...'ゃゅょぁぃぅぇぉゎャュョァィゥェォヮっッ']);  // ー (伸ばす音) は 1 つの音
 const KANJI_ONE_RE = /[㐀-鿿々〆ヶ]/;
 
 // 比べるための表記: ふりがな (括弧の中) と記号を除き、かなはひらがな・英数は半角小文字にそろえる。open: 前の小節から続く「(」の中か
@@ -10651,8 +10676,9 @@ async function lyricUnits(stream, cuts = []) {
         }
         // 漢字の直後ではない括弧 (コーラス・追っかけなど、主旋律では歌わない歌詞) は、五線譜には入れない
         if (ch === '(' || ch === '（') {
-            const close = text.slice(i).search(/[)）]/);
-            i += close < 0 ? 1 : close + 1;
+            let depth = 0, k = i;  // 中にふりがなの括弧があっても、対になる閉じ括弧まで飛ばす
+            do { depth += /[(（]/.test(text[k]) ? 1 : /[)）]/.test(text[k]) ? -1 : 0; k++; } while (depth && k < text.length);
+            i = depth ? i + 1 : k;
             continue;
         }
         if (ch === ')' || ch === '）' || /\s/.test(ch)) { i++; continue; }
@@ -11297,7 +11323,7 @@ function moveSelectedChord(dir, step = 2) {
     const snap = snapshot();
     const histLen = editHistory.undo.length;
     moveSelectedChordData(dir, step);
-    if (el && editHistory.undo.length > histLen && chordProOutput() !== before) keepChordLyrics(before);
+    if (el && editHistory.undo.length > histLen && chordProOutput() !== before) { keepChordLyrics(before); if (tidyRhythms(before)) renderChordProPreview(); }
     if (el && editHistory.undo.length > histLen && chordProOutput() === before) {
         // データでは動いたが、コード譜に出なかった: データを元に戻して、テキストの上で動かす
         editHistory.undo.pop();
@@ -11433,7 +11459,7 @@ function moveChordInText(el, dir, step, { quiet = false } = {}) {
     toks[P.rti].t = wrap(P, fmt(pu, pos));
     toks[X.rti].t = wrap(X, fmt(xu, pos === null ? null : pos + pLen));
     lines[li] = toks.map(tk => tk.t).join('');
-    commitChordProLine(lines, li, lines[li], `コードを${dir > 0 ? '後ろ' : '前'}へ ${step === 1 ? '16分' : '8分'}音符ずらしました`);
+    commitChordProLine(lines, li, lines[li], `コードを${dir > 0 ? '後ろ' : '前'}へ ${step === 1 ? '16分' : '8分'}音符ずらしました`, true);
     return true;
 }
 
@@ -11923,7 +11949,7 @@ function removeChordInText(at, tagName, k) {
         message = `コード ${tagName} を取り除きました (前のコードが続きます)`;
     }
     if (headNext) message = `コード ${tagName} を取り除き、後ろの ${headNext.slice(1, -1)} を小節の頭まで伸ばしました`;
-    commitChordProLine(lines, at.li, toks.map(tk => tk.t).join(''), message);
+    commitChordProLine(lines, at.li, toks.map(tk => tk.t).join(''), message, true);
     selectShownNear(pi < 0 || headNext ? k : k - 1);
 }
 
@@ -12072,6 +12098,71 @@ function textLengthDashes(seg, k, s16) {
     return slotDashes({ meter }, Math.floor(at(k) / u), Math.max(Math.floor(at(k) / u) + 1, Math.floor(at(k + 1) / u)), s16);
 }
 
+// 要らなくなったリズムの表記を外した小節の書き方 (外せなければ、そのまま返す)
+//  - 歌詞のない小節: 括弧を外して平文にする  [C][-- --][G][-- --] → [C]-- --[G]-- --
+//  - 歌詞のある小節: コードが小節の頭と半分だけで、アクセントなどの印もなければ、リズムを書かない (歌詞のないコードは平文の長さだけ)
+//    [C][-- --]歌[G][-- --] → [C]歌[G]-- --  (変拍子の小節・3連符・印のある小節は、そのまま)
+function tidySegRhythm(seg, meter, main) {
+    const { slots, group } = barGrid(meter), half = slots;  // 位置は 16分音符の数: 小節の長さは slots * 2、半分は slots
+    if (!segHasLyric(seg)) {
+        const acc = /[=≧]/.test(seg) ? 1 : 2;
+        let pos = 0, out = '';
+        for (const tok of seg.match(/^\(\d+\/\d+\)|\[[^\]]*\]|[^[]+/g)) {
+            const inner = tok.replace(/^\[|\]$/g, '');
+            if (!RHY_ONLY0.test(inner)) { out += tok; continue; }
+            for (const u of rhythmUnits(inner.replace(/\s/g, ''))) {
+                out += u;
+                pos += unitWidth(u, acc);
+                if (group && pos % (group * 2) === 0) out += ' ';  // 拍の区切り (自動の書き方 instrumentalBar と同じ)
+            }
+        }
+        out = out.trimEnd();
+        const read = (x) => JSON.stringify(parseInstrumentalSeg(x, slots));
+        return read(out) === read(seg) ? out : seg;
+    }
+    if (!RHY_BRACKET_ANY.test(seg) || meter !== main || /^\(\d+\/\d+\)/.test(seg) || tripletRe().test(seg)) return seg;
+    const ann = parseAnnotatedSeg(seg, slots), g = splitSegByChord(seg);
+    if (!ann || !g || g.lead.trim() || ann.length !== g.groups.length || ann.length > 2 || ann.accents.length || ann.splits.length) return seg;
+    if (ann.some((c, i) => c.slot !== i * half) || g.groups.some(x => /[>≧○]/.test(x.rhythm))) return seg;
+    return g.groups.map(x => x.chord + (!x.lyric.trim() || RHY_ONLY.test(x.lyric) ? slotDashes({ meter }, 0, slots / ann.length) : x.lyric)).join('');
+}
+
+// 歌詞・コードを動かす操作のあと (before: 操作の前の文): 変わった小節の、要らなくなったリズムの表記を外す。
+// only: 変わったかどうかによらず、この番号の小節だけを見る。外したら true
+function tidyRhythms(before, only = null) {
+    const s = state.song, text = chordProOutput(), A = segRanges(text), B = only === null ? segRanges(before) : null;
+    if (B && A.length !== B.length) return false;
+    const main = mainMeterOf(s.bars), meters = chordProSegMeters(text, main);
+    const map = barMap(chordProSegments(chordProText()), A.map(r => r.text)) || [];
+    let out = text;
+    for (let i = A.length - 1; i >= 0; i--) {
+        if (B ? A[i].text === B[i].text : i !== only) continue;
+        const neu = tidySegRhythm(A[i].text, meters[i], main);
+        if (neu === A[i].text) continue;
+        // リズムを書かない小節は、コードの位置を曲のデータが受け持つので、データも書いてあった位置にそろえる
+        const bar = s.bars[map[i]];
+        if (segHasLyric(neu) && bar && (bar.meter || main) === main) {
+            const pos = parseAnnotatedSeg(A[i].text, barGrid(main).slots);
+            const names = bar.chords.map(c => (c.name === 'N.C.' ? 'N.C.' : transposeChord(c.name, state.transpose, chordFlat(bar))));
+            if (pos.length !== names.length || pos.some((c, k) => c.name !== names[k] || c.slot !== chordPos16(bar, k))) {
+                const cs = chordsFromSlots(bar, pos);
+                if (!cs) continue;
+                bar.chords = [...cs];
+            }
+            bar.chords.forEach(c => { delete c.showLen; delete c.r16; });
+        }
+        out = out.slice(0, A[i].start) + neu + out.slice(A[i].end);
+    }
+    if (out === text) return false;
+    s.chords = s.bars.flatMap(b => b.chords.map(c => c.name));
+    if (s.chordpro_text != null) {
+        s.chordpro_text = out;
+        s.chordpro_base = chordProText();  // データの変化を、あとで文に当て直さない
+    }
+    scheduleSave();
+    return true;
+}
+
 function toggleRhythmInText(before, bar, idx, s16 = false, textOnly = false, at = selectedTextAt()) {
     const s = state.song;
     if (!textOnly && chordProOutput() !== before) {
@@ -12147,6 +12238,16 @@ function toggleSelectedAccent() {
     recordHistory();
     const before = chordProOutput();
     const at = selectedTextAt();  // 曲のデータを変える前の、選んだコードの位置
+    // 2 拍ずつ (小節の頭と半分だけ) の小節に書いてあるリズムは、この小節の分をまとめて消す
+    if (at) {
+        const g = before.split('\n').slice(0, at.li).reduce((n, l) => n + l.length + 1, 0) + at.src;
+        if (tidyRhythms(before, segRanges(before).findIndex(r => r.start <= g && g < r.end))) {
+            renderChordProPreview();
+            markStaffPending();
+            showHint('リズムの表記を消しました');
+            return;
+        }
+    }
     const selEl = $('cp-rendered').querySelector('.cp-chord.selected');
     if (lyricsOnlyInText(selEl, bar) || (selEl && shownDataBar(selEl) !== sel.bar)) {
         const t = toggleRhythmInText(before, bar, sel.idx, false, true, at);
@@ -15502,11 +15603,12 @@ function setupJazz() {
     };
 }
 
-function commitChordProLines(lines, message) {
+function commitChordProLines(lines, message, tidy = false) {
     recordHistory();
-    const s = state.song;
+    const s = state.song, before = tidy ? chordProOutput() : null;
     if (s.chordpro_text == null) { s.chordpro_base = s.chordpro_prev = chordProText(); s.chordpro_format = CHORDPRO_FORMAT; }
     s.chordpro_text = lines.join('\n');
+    if (tidy) tidyRhythms(before);
     scheduleSave();
     showHint(message);
     renderChordProPreview();
@@ -15960,29 +16062,31 @@ function openBarLineMenu(barEl) {
     const U = meters.map(meterUnits);
     const total = U.reduce((a, b) => a + b, 0);
     const beat = u => `${u / 4}`.replace(/\.5$/, '.5') + ' 拍';
-    const acts = [];  // [表示, 説明, 新しい拍子の並びを作る関数]
-    for (const d of [-4, -2, 2, 4]) {
-        if (d < 0 ? U[L] + d < 2 : U[R] - d < 0) continue;
-        acts.push([d < 0 ? `◀ ${beat(-d)}前へ` : `${beat(d)}後ろへ ▶`, '', m => {
+    const acts = [];  // [終わったときの説明, 新しい拍子の並びを作る関数]
+    const btn = (label, done, fn) => `<button type="button" data-a="${acts.push([done, fn]) - 1}" title="${done}">${label}</button>`;
+    const moves = [-4, -2, 2, 4].filter(d => (d < 0 ? U[L] + d >= 2 : U[R] - d >= 0)).map(d =>
+        btn(d < 0 ? `◀ ${beat(-d)}` : `${beat(d)} ▶`, `${beat(Math.abs(d))}${d < 0 ? '前へ' : '後ろへ'}`, m => {
             m[L] = unitsToMeter(U[L] + d);
             if (U[R] - d === 0) m.splice(R, 1); else m[R] = unitsToMeter(U[R] - d);
             return m;
-        }]);
-    }
+        })).join('');
     const step = U[L] % 4 === 0 ? 4 : 2;
+    let splits = '';
     for (let k = step; k < U[L]; k += step) {
-        acts.push([`✂ ${L + 1}小節目を ${beat(k)} | ${beat(U[L] - k)} に分ける`, '', m => { m.splice(L, 1, unitsToMeter(k), unitsToMeter(U[L] - k)); return m; }]);
+        splits += btn(`${k / 4} | ${(U[L] - k) / 4}`, `${L + 1}小節目を ${beat(k)} | ${beat(U[L] - k)} に分ける`, m => { m.splice(L, 1, unitsToMeter(k), unitsToMeter(U[L] - k)); return m; });
     }
-    acts.push(['⛓ この小節線を消す (前後をつなぐ)', '', m => { m.splice(L, 2, unitsToMeter(U[L] + U[R])); return m; }]);
     const menu = document.createElement('div');
-    menu.className = 'meter-menu';
-    menu.innerHTML = `<div class="mm-title">${L + 1} | ${R + 1} 小節目の間の小節線 (動かすのは小節線だけ。コード・歌詞の位置は変わりません)</div>` +
-        acts.map(([t], i) => `<button type="button" data-a="${i}">${t}</button>`).join('') +
-        (s.job_id ? `<button type="button" data-sec="${R}" title="この小節の頭から新しいセクションを始めます。変えた区切りのセクションだけ採譜し直します">📍 ${R + 1}小節目の頭から新しいセクションを始める</button>` : '') +
-        `<button type="button" class="mm-del" data-del="${L}">🗑 ${L + 1}小節目は不要 (削除)</button><button type="button" class="mm-del" data-del="${R}">🗑 ${R + 1}小節目は不要 (削除)</button>`;
+    menu.className = 'meter-menu mm-bar';
+    menu.innerHTML = `<div class="mm-title">${L + 1} | ${R + 1} 小節目の間の小節線 (動かしても、コード・歌詞の位置は変わりません)</div>` +
+        (moves && `<div class="mm-row">${moves}</div>`) +
+        (splits && `<div class="mm-row"><span>✂ ${L + 1}小節目を分ける (拍)</span>${splits}</div>`) +
+        btn('⛓ この小節線を消す (前後をつなぐ)', '小節線を消す', m => { m.splice(L, 2, unitsToMeter(U[L] + U[R])); return m; }) +
+        (s.job_id ? `<button type="button" data-sec="${R}" title="この小節の頭から新しいセクションを始めます">📍 ${R + 1}小節目から新しいセクション</button>` : '') +
+        `<div class="mm-row"><button type="button" class="mm-del" data-del="${L}">🗑 ${L + 1}小節目を削除</button><button type="button" class="mm-del" data-del="${R}">🗑 ${R + 1}小節目を削除</button></div>`;
     const r = barEl.getBoundingClientRect();
     menu.style.left = `${Math.min(r.left + window.scrollX, window.innerWidth - 320)}px`;
     menu.style.top = `${r.bottom + window.scrollY + 4}px`;
+    menu.anchorTop = r.top;
     document.body.appendChild(menu);
     const close = (ev) => { if (!menu.contains(ev.target)) { menu.remove(); document.removeEventListener('mousedown', close, true); } };
     setTimeout(() => document.addEventListener('mousedown', close, true), 0);
@@ -15994,7 +16098,7 @@ function openBarLineMenu(barEl) {
         if (b.dataset.sec) { addSectionAtBar(Number(b.dataset.sec)); return; }
         if (b.dataset.del) { deleteShownBars([j + Number(b.dataset.del) - L]); return; }
         const a = acts[Number(b.dataset.a)];
-        if (await rebarSong(fitMetersToTotal(a[2](meters.slice()), total, mainMeterOf(s.bars)))) showToast(`小節線を引き直しました (${b.textContent.replace(/^[^\s]+\s/, '')})。コード・歌詞はそのままです`);
+        if (await rebarSong(fitMetersToTotal(a[1](meters.slice()), total, mainMeterOf(s.bars)))) showToast(`小節線を引き直しました (${a[0]})。コード・歌詞はそのままです`);
     });
 }
 
