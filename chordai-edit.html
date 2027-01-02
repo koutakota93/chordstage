@@ -2365,6 +2365,17 @@ const RHY_BRACKET_ANY = new RegExp(`\\[${RHY_SRC}+\\]`);
 const RHY_BRACKET_BAR = new RegExp(`^\\[(?:${RHY_SRC}|\\|)*\\]$`);
 const RHY_BRACKET_HEAD = new RegExp(`^\\[(${RHY_SRC}+)\\]`);
 const RHY_UNIT_SRC = `${TRIPLET_SRC}|[-=>≧○][!！]?`;  // 音 1 つ (3連符はまとめて 1 つ)
+
+// 手直しで歌詞を消した小節では、元の自動譜のリズムだけを平文に戻す。
+function plainInstrumentalRhythm(seg) {
+    if (!RHY_BRACKET_ANY.test(seg) || segHasLyric(seg)) return seg;
+    return seg.replace(/\[[^\]]*\]/g, tok => RHY_BRACKET.test(tok) ? tok.slice(1, -1) : tok);
+}
+
+function plainRhythmAt(line, pos) {
+    const range = segRanges(line).find(r => r.start <= pos && pos < r.end);
+    return range ? line.slice(0, range.start) + plainInstrumentalRhythm(range.text) + line.slice(range.end) : line;
+}
 const tripletRe = () => new RegExp(TRIPLET_SRC, 'g');
 function rhythmUnits(str) {
     return String(str || '').match(new RegExp(RHY_UNIT_SRC, 'gu')) || [];
@@ -3244,7 +3255,7 @@ function vocalBar(bar, rubyShown = new Set(), times, { odd = false } = {}) {
         if (it.syl && /^[A-Za-z0-9']/.test(it.syl) && /[A-Za-z0-9',.!?]$/.test(out)) out += ' ';
         out += it.syl;
     });
-    return out;
+    return plainInstrumentalRhythm(out);
 }
 
 // 小節内の 8分音符の枠 [from, to) を '-' で表す (拍の区切りに空白: "-- --")
@@ -3722,7 +3733,7 @@ function rhythmOnlySeg(a, b, c) {
     if (bare(A) !== bare(B) || B.chords.length !== C.chords.length || B.chords.some((o, i) => o.name !== C.chords[i].name)) return null;
     let rh = B.chords.map((o, i) => (o.rhythm === A.chords[i].rhythm ? C.chords[i].rhythm : o.rhythm));
     if (/[-]/.test(rh.join('')) && /[=≧]/.test(rh.join(''))) rh = B.chords.map(o => o.rhythm);  // 8分と 16分を混ぜない
-    return C.head + C.chords.map((o, i) => o.name + (o.lyric.trim() && rh[i] && !rh[i].startsWith('[') ? `[${rh[i].trim()}]` : rh[i]) + o.lyric).join('');
+    return plainInstrumentalRhythm(C.head + C.chords.map((o, i) => o.name + (o.lyric.trim() && rh[i] && !rh[i].startsWith('[') ? `[${rh[i].trim()}]` : rh[i]) + o.lyric).join(''));
 }
 
 // 新しい自動の文の小節 (auto) から、コード・長さの併記・リズムの書き方を取り出し、手直しの文の小節 (custom) の歌詞に入れ直す
@@ -3779,7 +3790,7 @@ function transplantSeg(auto, custom) {
         out += c.ch;
     }
     for (const [, str] of [...at].sort((x, y) => x[0] - y[0])) out += str;
-    return out.trim();
+    return plainInstrumentalRhythm(out.trim());
 }
 
 // 五線譜の編集などで変わった自動の文の小節を覚えておく ([元の小節, 新しい小節 (消したら null), 何小節目])
@@ -5199,7 +5210,7 @@ function lyricFragments(syllables) {
         // 歌詞を手で入れ直して、言葉の音とほかの音が入れ替わったときは直す
         // (例: 「鼓動は」の は が 夕陽 の最初の音に入り、夕陽 の ゆ が言葉の外に出た):
         // 保存されている元のよみ (「夕陽(ゆ」「う」「ひ)」→ ゆうひ) を歌っている連続した音を、言葉とする
-        const tailAll = plain0.slice(base.length) + all.slice(1).map(x => (x[5] && !KANJI.test(x[5]) ? x[5] : '')).join('');
+        const tailAll = rubyTail(all, base);
         let origReading = all.map(x => x[2] || '').join('').replace(/[㐀-鿿々〆ヶ()（）]/g, '');
         if (tailAll && origReading.endsWith(tailAll)) origReading = origReading.slice(0, -tailAll.length);
         let members = all;
@@ -5226,12 +5237,8 @@ function lyricFragments(syllables) {
             }
         }
         // 送り仮名・記号 (「保(たも)っ」の っ など): 漢字以外の plain は言葉の後ろに書く
-        const tails = members.map((x, i) => (i === 0 ? plain0.slice(base.length) : (x[5] || '')));
-        const readings = members.map((x, i) => {
-            const sing = x[3] || '';
-            return tails[i] && sing.endsWith(tails[i]) ? sing.slice(0, -tails[i].length) : sing;
-        });
-        const tail = tails.join('');
+        const tail = rubyTail(members, base);
+        const readings = rubyReadings(members, tail);
         // いつも見せるふりがな (歳月(とき)) は、コードが途中で変わらなくても よみ を付ける
         const keep = members[0][7]?.keep;
         const shown = !keep ? '' : `(${toHiragana(keep) === toHiragana(readings.join('')) ? keep : readings.join('')})`;
@@ -5250,6 +5257,22 @@ function lyricFragments(syllables) {
         frags.set(x, { display, plain: display, group: null });
     }
     return frags;
+}
+
+// 送り仮名は「思(お」「も)っ」のように後続音の plain にも入る。旧譜で空なら閉じ括弧の直後を見る。
+function rubyTail(members, base) {
+    const plain = members.map(x => x[5] || '').join('');
+    const tail = plain.startsWith(base) ? plain.slice(base.length) : '';
+    return tail || members.at(-1)[2]?.match(/[)）]([っッ])$/)?.[1] || '';
+}
+
+function rubyReadings(members, tail) {
+    const readings = members.map(x => x[3] || '');
+    const last = readings.length - 1;
+    // 旧版で「もっ)っ」と二重になった送り仮名も、漢字の読みには残さない。
+    if (/^[っッ]/.test(tail)) readings[last] = readings[last].replace(/[っッ]+$/, '');
+    else if (tail && readings[last].endsWith(tail)) readings[last] = readings[last].slice(0, -tail.length);
+    return readings;
 }
 
 // 小節線をまたぐ「っ」: 前の音と次の音の真ん中が次の小節に入るなら、「っ」だけを次の小節に書く (わか[|]っ て)。
@@ -10596,9 +10619,8 @@ function knownReadings() {
         const plain0 = all.map(x => x[5] || '').find(p => KANJI_ONE_RE.test(p)) || '';
         const base = (plain0.match(/^[㐀-鿿々〆ヶ]+/) || [''])[0];
         if (!base) continue;
-        const tail = plain0.slice(base.length);
-        let reading = toHiragana(all.map(x => x[3] || '').join(''));
-        if (tail && reading.endsWith(toHiragana(tail))) reading = reading.slice(0, -tail.length);
+        const tail = rubyTail(all, base);
+        const reading = toHiragana(rubyReadings(all, tail).join(''));
         if (reading && !dict[base]) dict[base] = reading;
     }
     return dict;
@@ -10680,6 +10702,8 @@ async function lyricUnits(stream, cuts = []) {
                 for (let k = 0; k < m2[2].length; k++) reading.push([toHiragana(m2[2][k]), from[r0 + k]]);
                 j += m2[0].length;
             }
+            // 旧譜の「思(おもっ)ってる」を読み直すときも、送り仮名の「っ」は外側の1つだけ。
+            if (/[っッ]/.test(text[j] || '') && reading.at(-1)?.[0] === 'っ' && reading.length > 1) reading.pop();
             const moras = [];
             for (const [c, at] of reading) {
                 if (moras.length && LYR_ATTACH.has(c)) moras[moras.length - 1].sing += c;
@@ -10712,7 +10736,7 @@ async function lyricUnits(stream, cuts = []) {
         if (LYR_PUNCT.has(ch)) { if (prev) prev.display += ch; i++; continue; }
         const lm = text.slice(i).match(/^[A-Za-z0-9']+/);
         if (lm) { push({ pos: from[i], sing: lm[0], display: lm[0], group: null, plain: null }); i += lm[0].length; continue; }
-        if (LYR_ATTACH.has(ch) && prev) { prev.display += ch; prev.sing += ch; if (prev.plain) prev.plain += ch; i++; continue; }
+        if (LYR_ATTACH.has(ch) && prev) { prev.display += ch; prev.sing += ch; if (prev.plain != null) prev.plain += ch; i++; continue; }
         push({ pos: from[i], sing: ch, display: ch, group: null, plain: null });
         i++;
     }
@@ -12247,6 +12271,7 @@ function toggleRhythmInText(before, bar, idx, s16 = false, textOnly = false, at 
         lines[li] = line.slice(0, chordEnd) + `[${lengthText(s16 || seg16 || (!textOnly && barUses16(bar)))}]` + line.slice(chordEnd);
         on = true;
     }
+    lines[li] = plainRhythmAt(lines[li], src);
     if (s.chordpro_text == null) { s.chordpro_base = s.chordpro_prev = chordProText(); s.chordpro_format = CHORDPRO_FORMAT; }
     s.chordpro_text = lines.join('\n');
     scheduleSave();
@@ -12444,7 +12469,7 @@ function toggleAccentInText(u, chordEl, box) {
     // 印を付けたコードを選んでいる扱いにする (データで書き換えるときと同じく、止まっていれば再生位置もそのコードへ)
     selectChordElement(chordEl, !wavesurfer?.isPlaying());
     state.chordSelByKey = true;
-    commitChordProLine(lines, li, value, holdSkipped ? HOLD_SKIP_NOTE : { none: '印を外しました', accent: 'アクセント (>)', strong: '強いアクセント (>!)', hold: '白玉 (○)' }[next]);
+    commitChordProLine(lines, li, plainRhythmAt(value, p), holdSkipped ? HOLD_SKIP_NOTE : { none: '印を外しました', accent: 'アクセント (>)', strong: '強いアクセント (>!)', hold: '白玉 (○)' }[next]);
 }
 
 // 左の操作パネルを見出しで開閉する (開いているパネルは覚えておく)。最初はよく使うものだけ開く
