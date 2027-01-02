@@ -3464,8 +3464,8 @@ function chordProHtml(text) {
     const esc = escapeHtml;
     // ふりがな (括弧の中) は、歌詞と見分けやすいように小さく色を変える。括弧は小節線・コードをまたいで続く
     let inRuby = false;
-    const fmt = (t) => [...t].map(ch => {
-        if (ch === '(' || ch === '（') { inRuby = true; return '<span class="cp-paren">(</span>'; }
+    const fmt = (t) => [...t].map((ch, i) => {
+        if ((ch === '(' || ch === '（') && isRubyParen(t, i)) { inRuby = true; return '<span class="cp-paren">(</span>'; }
         if (ch === ')' || ch === '）') { const was = inRuby; inRuby = false; return was ? '<span class="cp-paren">)</span>' : esc(ch); }
         if (inRuby && !/[぀-ヿー]/.test(ch)) inRuby = false;  // ふりがなはかなだけ。漢字などが来たら閉じ忘れとみなす
         return inRuby ? `<span class="cp-rt">${esc(ch)}</span>` : esc(ch);
@@ -3592,12 +3592,28 @@ function getDmp() {
 
 // ふりがなの括弧の崩れ (入れ子・閉じ忘れ・余分な閉じ括弧) の数
 function rubyErrors(text) {
-    let open = false, n = 0;
-    for (const ch of text.split('\n').filter(l => !l.trim().startsWith('{')).join('\n').replace(tripletRe(), '')) {  // 3連符 3(---) の括弧は数えない
-        if (ch === '(' || ch === '（') { if (open) n++; open = true; }
-        else if (ch === ')' || ch === '）') { if (!open) n++; open = false; }
+    let open = false, depth = 0, n = 0;  // depth: コーラスなどの括弧 (中にふりがなの括弧が入ってよい)
+    text = text.split('\n').filter(l => !l.trim().startsWith('{')).join('\n').replace(tripletRe(), '');  // 3連符 3(---) の括弧は数えない
+    for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (ch === '(' || ch === '（') { if (open) n++; if (isRubyParen(text, i)) open = true; else depth++; }
+        else if (ch === ')' || ch === '）') { if (open) open = false; else if (depth) depth--; else n++; }
     }
-    return n + (open ? 1 : 0);
+    return n + depth + (open ? 1 : 0);
+}
+
+// str の i 文字目の「(」が、ふりがな (漢字の直後のかな。途中でコード・小節線が入ってもよい) か英単語のよみ (Heart(ハート)) の括弧か。
+// 違えば、コーラスなどの歌詞の括弧
+function isRubyParen(str, i) {
+    const prev = str[i - 1] || '', rest = str.slice(i + 1, i + 30);
+    return (KANJI_CHAR.test(prev) && /^[\u3040-\u30ff]+(?:[)）\[]|\s*$)/.test(rest))
+        || (/[A-Za-z0-9'’.]/.test(prev) && /^[\u30a1-\u30f6ー・]+[)）]/.test(rest));
+}
+
+// いつも見せるふりがな (歳月(とき) のように、ふつうには読めないよみ。解析のときに印が付く) か
+function isKeptRuby(base, reading) {
+    return (state.song?.lyric_syllables || []).some(x => x[7]?.keep && toHiragana(x[7].keep) === toHiragana(reading)
+        && ((x[5] || '').match(/^[㐀-鿿々〆ヶ]+/) || [''])[0] === base);
 }
 
 // 自動で作る ChordPro の書き方の版。2: 1 小節だけの変拍子を (2/4)、拍の裏のコード・アクセント (>)、転調の {key:}
@@ -4176,12 +4192,13 @@ function lyricCutAt(line, p) {
     // line の p 文字目の前で区切ってよいか (漢字と (よみ) の間、( の直後、小さい「ゃ」などの前では区切らない)
     if (p <= 0 || p >= line.length) return true;
     const prev = line[p - 1], ch = line[p];
-    if (prev === '(' || prev === '（' || ch === '(' || ch === '（') return false;
+    if (prev === '(' || prev === '（') return false;
+    if (ch === '(' || ch === '（') return !isRubyParen(line, p) && !/[\d\-=>≧○!]/.test(line[p + 1] || '');  // コーラスの括弧の前は区切れる ((2/4)・3(---) は歌詞ではない)
     // ふりがなの付いた熟語 (方法(ほうほう)) の漢字の間では区切らない (熟語ごと動かす)
     if (KANJI_CHAR.test(prev) && KANJI_CHAR.test(ch)) {
         let e = p;
         while (e < line.length && KANJI_CHAR.test(line[e])) e++;
-        if (line[e] === '(' || line[e] === '（') return false;
+        if ((line[e] === '(' || line[e] === '（') && isRubyParen(line, e)) return false;
     }
     if (/[A-Za-z0-9']/.test(prev) && /[A-Za-z0-9']/.test(ch)) return false;  // 英単語は 1 語ずつ動かす
     return !LYRIC_NO_CUT_BEFORE.test(ch);
@@ -4242,7 +4259,7 @@ function dropUnneededRuby(line, keep = []) {
         let changed = false;
         const kept = [...keep];
         line = line.replace(re, (all, base, reading, at, whole) => {
-            if (reading.includes('[')) return all;
+            if (reading.includes('[') || isKeptRuby(base, reading)) return all;
             const ki = kept.indexOf(`${base}(${reading})`);
             if (ki >= 0) { kept.splice(ki, 1); return all; }
             const after = whole.slice(at + all.length).match(/^[\u3400-\u9fff々〆ヶ]*(.?)/);
@@ -4332,7 +4349,7 @@ async function kanjiWords(base, follow, t) {
 // 複数の語が続くときは語ごとに付ける (無(む)重力(じゅうりょく)地帯(ちたい))。語の切れ目でだけ区切れるように
 async function addRubyToKanji(line, from, to, t, force = false) {
     const base = line.slice(from, to);
-    if (!base || /[(（]/.test(line[to] || '')) return null;
+    if (!base || (/[(（]/.test(line[to] || '') && isRubyParen(line, to))) return null;
     const follow = (line.slice(to).match(/^[ぁ-ゖー]{0,3}/) || [''])[0];  // 送り仮名 (よみの推定に使う)
     const words = await kanjiWords(base, follow, t);
     if (!words) return null;
@@ -5215,16 +5232,21 @@ function lyricFragments(syllables) {
             return tails[i] && sing.endsWith(tails[i]) ? sing.slice(0, -tails[i].length) : sing;
         });
         const tail = tails.join('');
+        // いつも見せるふりがな (歳月(とき)) は、コードが途中で変わらなくても よみ を付ける
+        const keep = members[0][7]?.keep;
+        const shown = !keep ? '' : `(${toHiragana(keep) === toHiragana(readings.join('')) ? keep : readings.join('')})`;
+        // コーラスなどの括弧: 言葉の前と後ろに付ける
+        const pre = members[0][7]?.pre || '', post = members[members.length - 1][7]?.post || '';
         members.forEach((x, i) => {
             const last = i === members.length - 1;
-            const display = (i === 0 ? base + '(' : '') + readings[i] + (last ? ')' + tail : '');
-            frags.set(x, { display, plain: i === 0 ? base + tail : '', group: g });
+            const display = (i === 0 ? pre + base + '(' : '') + readings[i] + (last ? ')' + tail + post : '');
+            frags.set(x, { display, plain: i === 0 ? pre + base + shown + tail + post : '', group: g });
         });
     }
     for (const x of syllables) {
         if (frags.has(x)) continue;
         // かなの音は五線譜のよみ。漢字を含む表記 (自動認識の歌詞) はその表記のまま
-        const display = x[2] && KANJI.test(x[2]) && !/[(（)）]/.test(x[2]) ? x[2] : (x[3] || '');
+        const display = (x[7]?.pre || '') + (x[2] && KANJI.test(x[2]) && !/[(（)）]/.test(x[2]) ? x[2] : (x[3] || '')) + (x[7]?.post || '');
         frags.set(x, { display, plain: display, group: null });
     }
     return frags;
@@ -5283,6 +5305,8 @@ function applyLyricSyllables() {
         wordSyl.set(w, syl);
         target.words.push(w);
     }
+    // 音符のない所のコーラス (音符番号なし) は並びの最後に来るので、歌う順に戻す
+    if (s.lyric_syllables.some(x => x[6] === null || x[6] === undefined)) for (const bar of s.bars) bar.words.sort((a, b) => a[0] - b[0]);
     if (s.sokuon_next) moveSokuon(s.bars);
     // 楽譜の歌詞行 (w:) を作り直す
     const texts = {};
@@ -5457,6 +5481,8 @@ function setLyricForNote(idx, text) {
         } else {
             syl = [start, end, text, text, null, null, idx];
         }
+        const mark = Object.assign({}, ...old.map(o => o[7]));  // コーラスの括弧などの印は残す
+        if (Object.keys(mark).length) syl[7] = mark;
         s.lyric_syllables.push(syl);
         s.lyric_syllables.sort((a, b) => a[6] - b[6]);
         if (needReading) addReading(syl, text);
@@ -10508,8 +10534,10 @@ const KANJI_ONE_RE = /[㐀-鿿々〆ヶ]/;
 function lyricSurface(lyric, open = false) {
     let out = '', space = false;
     const LAT = /[A-Za-z0-9']/;
-    for (const ch of lyric.normalize('NFKC')) {
-        if (ch === '(') { open = true; continue; }
+    const str = lyric.normalize('NFKC');
+    for (let i = 0; i < str.length; i++) {
+        const ch = str[i];
+        if (ch === '(') { if (isRubyParen(str, i)) open = true; continue; }
         if (ch === ')') { open = false; continue; }
         if (/\s/.test(ch)) { space = true; continue; }
         if (open || LYR_PUNCT.has(ch)) continue;
@@ -10600,7 +10628,7 @@ async function lyricUnits(stream, cuts = []) {
             }
             for (let k = 0; k < base.length; k++) put(base[k], i + k);
             i += base.length;
-            if (stream[i] !== '(' && stream[i] !== '（') {
+            if ((stream[i] !== '(' && stream[i] !== '（') || !isRubyParen(stream, i)) {
                 if (dict[base]) put('(' + dict[base] + ')', i - base.length); else missing = true;
             }
             continue;
@@ -10632,7 +10660,8 @@ async function lyricUnits(stream, cuts = []) {
         } catch (e) { /* よみが付けられなければ、漢字 1 文字を 1 音にする */ }
     }
     const units = [];
-    let group = 0;
+    let group = 0, pre = '';
+    const push = (u) => { if (pre) { u.pre = pre; pre = ''; } units.push(u); };
     for (let i = 0; i < text.length;) {
         const ch = text[i];
         const km = text.slice(i).match(/^([㐀-鿿々〆ヶ]+)[(（]([぀-ヿー]+)[)）]/);
@@ -10656,8 +10685,9 @@ async function lyricUnits(stream, cuts = []) {
                 if (moras.length && LYR_ATTACH.has(c)) moras[moras.length - 1].sing += c;
                 else moras.push({ sing: c, pos: at });
             }
-            moras.forEach((mo, k) => units.push({
-                pos: mo.pos, sing: mo.sing, group,
+            const given = reading.map(r => r[0]).join('');
+            moras.forEach((mo, k) => push({
+                pos: mo.pos, sing: mo.sing, group, keep: k === 0 && isKeptRuby(base, given) ? given : undefined,
                 display: (k === 0 ? base + '(' : '') + mo.sing + (k === moras.length - 1 ? ')' : ''),
                 plain: k === 0 ? base : '',
             }));
@@ -10665,20 +10695,25 @@ async function lyricUnits(stream, cuts = []) {
             i = j;
             continue;
         }
-        // 漢字の直後ではない括弧 (コーラス・追っかけなど、主旋律では歌わない歌詞) は、五線譜には入れない
+        // ふりがなではない括弧 (コーラス・追っかけなど) は、中の歌詞も五線譜に入れて、前後の音に括弧の印を付ける
         if (ch === '(' || ch === '（') {
-            let depth = 0, k = i;  // 中にふりがなの括弧があっても、対になる閉じ括弧まで飛ばす
-            do { depth += /[(（]/.test(text[k]) ? 1 : /[)）]/.test(text[k]) ? -1 : 0; k++; } while (depth && k < text.length);
-            i = depth ? i + 1 : k;
+            if (isRubyParen(text, i)) i += text.slice(i).search(/[)）]/) + 1 || 1;  // 英単語のよみ (Heart(ハート))
+            else { pre += '('; i++; }
             continue;
         }
-        if (ch === ')' || ch === '）' || /\s/.test(ch)) { i++; continue; }
+        if (ch === ')' || ch === '）') {
+            const last = units[units.length - 1];
+            if (pre) pre = pre.slice(0, -1); else if (last) last.post = (last.post || '') + ')';
+            i++;
+            continue;
+        }
+        if (/\s/.test(ch)) { i++; continue; }
         const prev = units[units.length - 1];
         if (LYR_PUNCT.has(ch)) { if (prev) prev.display += ch; i++; continue; }
         const lm = text.slice(i).match(/^[A-Za-z0-9']+/);
-        if (lm) { units.push({ pos: from[i], sing: lm[0], display: lm[0], group: null, plain: null }); i += lm[0].length; continue; }
+        if (lm) { push({ pos: from[i], sing: lm[0], display: lm[0], group: null, plain: null }); i += lm[0].length; continue; }
         if (LYR_ATTACH.has(ch) && prev) { prev.display += ch; prev.sing += ch; if (prev.plain) prev.plain += ch; i++; continue; }
-        units.push({ pos: from[i], sing: ch, display: ch, group: null, plain: null });
+        push({ pos: from[i], sing: ch, display: ch, group: null, plain: null });
         i++;
     }
     return units;
@@ -10696,11 +10731,11 @@ async function rebuildRunLyrics(run) {
         stream += r.tok.lyric;
     }
     const lo = s.bars[run[0].bi].start - EPS, hi = s.bars[run[run.length - 1].bi].end - EPS;
-    const inRun = x => x[6] !== null && x[6] !== undefined && notes[x[6]] && notes[x[6]][0] >= lo && notes[x[6]][0] < hi;
+    const inRun = x => { const t = x[6] === null || x[6] === undefined ? x[0] : notes[x[6]]?.[0]; return t >= lo && t < hi; };
     let old = s.lyric_syllables.filter(inRun);
     const groups = new Set(old.map(x => x[4]).filter(g => g !== null && g !== undefined));
     old = s.lyric_syllables.filter(x => inRun(x) || (x[4] !== null && x[4] !== undefined && groups.has(x[4])));
-    old.sort((a, b) => a[6] - b[6]);
+    old.sort((a, b) => a[0] - b[0]);
     const cuts = [];
     run.reduce((n, r) => { cuts.push(n); return n + r.tok.lyric.length; }, 0);
     const units = await lyricUnits(stream, cuts);
@@ -10724,7 +10759,7 @@ async function rebuildRunLyrics(run) {
             const p = d.diff_xIndex(diffs, at);
             let k = 0;
             while (k + 1 < starts.length && starts[k + 1] <= p) k++;
-            u.target = notes[old[k][6]][0];
+            u.target = old[k][0];
         }
         at += toHiragana(u.sing).length;
     }
@@ -10766,7 +10801,9 @@ async function rebuildRunLyrics(run) {
     const made = units.map((u, i) => {
         const k = N[picks[i]];
         const [start, end] = notes[k];
-        return [start, end, u.display, u.sing, u.group === null ? null : g0 + u.group, u.group === null ? null : u.plain, k];
+        const mark = Object.fromEntries(['pre', 'post', 'keep'].filter(x => u[x]).map(x => [x, u[x]]));
+        return [start, end, u.display, u.sing, u.group === null ? null : g0 + u.group, u.group === null ? null : u.plain, k,
+                ...(Object.keys(mark).length ? [mark] : [])];
     });
     const outside = units.filter((u, i) => { const t = notes[N[picks[i]]][0]; return t < u.t0 - EPS || t >= u.t1 - EPS; }).length;
     s.lyric_syllables = s.lyric_syllables.filter(x => !old.includes(x)).concat(made);
@@ -12865,11 +12902,11 @@ function pasteSegText(srcSeg, dstSeg) {
     let open = false;
     const ls = [...lyric];
     ls.forEach((ch, i) => {
-        if (ch === '(' || ch === '（') open = true;
+        if ((ch === '(' || ch === '（') && isRubyParen(lyric, i)) open = true;
         if (!open && !/\s/.test(ch)) points.push(i);
         if (ch === ')' || ch === '）') open = false;
     });
-    const ok = points.filter(i => ls[i] !== '(' && ls[i] !== '（' && !(ls[i + 1] === '(' || ls[i + 1] === '（') || i === 0);
+    const ok = points.filter(i => ls[i] !== '(' && ls[i] !== '（' && !((ls[i + 1] === '(' || ls[i + 1] === '（') && isRubyParen(lyric, i + 1)) || i === 0);
     const at = new Map();
     for (const x of toks) {
         const f = slot ? x.slot / slot : lyr ? x.lyr / lyr : 0;
@@ -16272,7 +16309,7 @@ function rebarCutAt(cText, ob, p, T, syllables) {
                 // ふりがなのある漢字: よみの文字を音として数える (漢字そのものは数えない)
                 let e = q;
                 while (e < t.length && /[㐀-鿿々〆ヶ]/.test(t[e])) e++;
-                if (t[e] === '(' || t[e] === '（') {
+                if ((t[e] === '(' || t[e] === '（') && isRubyParen(t, e)) {
                     const close = t.slice(e).search(/[)）]/);
                     const rEnd = close < 0 ? t.length : e + close;
                     units.push({ at: x.at + q, head: true });
