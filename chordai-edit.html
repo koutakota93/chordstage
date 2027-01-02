@@ -3022,15 +3022,6 @@ function slotIndex(bar, t) {
     return Math.min(slots - 1, Math.max(0, Math.floor(barSlotPos(bar, t) + 0.1)));
 }
 
-// 小節内のどの 8 分音符でコードが変わるか
-function chordSlots(bar, slots) {
-    const at = new Array(slots).fill(null);
-    bar.chords.forEach((c, i) => {
-        at[i === 0 ? 0 : slotIndex(bar, c.start)] = transposeChord(c.name, state.transpose, chordFlat(bar));
-    });
-    return at;
-}
-
 // インストのみの小節: [コード] + 8 分音符ごとに '-' (拍ごとに空白)
 // times: 書き出したコードの時刻を順に集める (プレビューでコードをクリックしたときの再生位置)
 // 小節の中のコードの位置を 16分音符の数で (8分音符の位置のコードは、これまでどおり 8分音符の枠に合わせる)
@@ -3050,13 +3041,6 @@ function barUses16(bar) {
     return bar.chords.some((c, i) => i > 0 && chordPos16(bar, i) % 2 === 1) || (bar.accents || []).some(p => p % 2 === 1)
         || bar.chords.some(c => c.r16 && (c.showLen || c.accent));  // 16分のリズムを書く (⇧⌘.) コードがある
     // (以前の 16分アクセントで付けた r16 は、アクセントを外したあとも残っていることがある。リズムの表記もアクセントもなければ数えない)
-}
-
-// その位置 (16分音符の数) にアクセントがあるか。コードの頭はコードのアクセント、途中は小節のアクセント (bar.accents)
-function accentAtPos(bar, pos16) {
-    const ci = bar.chords.findIndex((c, i) => chordPos16(bar, i) === pos16);
-    if (ci >= 0) return chordAccent(bar, ci);
-    return (bar.accents || []).includes(pos16);
 }
 
 // その位置 (16分音符の数) の印: 'none' / 'accent' (>) / 'strong' (>! 強いアクセント) / 'hold' (○ 白玉)
@@ -3244,14 +3228,6 @@ function slotDashes(bar, from, to, s16 = false) {
 
 function bars_index(bar) {
     return bar.index ?? state.song.bars.indexOf(bar);
-}
-
-// 歌が入っている小節か (歌詞がある、またはボーカルの音が鳴っている)。歌詞がまったくない曲では常に false
-function isVocalBar(bar) {
-    const s = state.song;
-    if (!s.bars.some(b => (b.words || []).length)) return false;
-    if ((bar.words || []).length) return true;
-    return (s.vocal_notes || []).some(([a, b]) => Math.min(b, bar.end) - Math.max(a, bar.start) > 0.05);
 }
 
 // 曲の情報 (タイトル・歌・作詞・作曲)。保存されていなければ、ファイル名 (YouTube の動画名など) から推定する
@@ -3589,17 +3565,6 @@ function rubyErrors(text) {
         else if (ch === ')' || ch === '）') { if (!open) n++; open = false; }
     }
     return n + (open ? 1 : 0);
-}
-
-// ふりがなの括弧が正しく対になっているか (入れ子・閉じ忘れ・余分な閉じ括弧がない)
-function rubyBalanced(text) {
-    let open = false;
-    // {c:<<Ending(落ちサビ)>>} などの指定の行の括弧は数えない
-    for (const ch of text.split('\n').filter(l => !l.trim().startsWith('{')).join('\n').replace(tripletRe(), '')) {  // 3連符 3(---) の括弧は数えない
-        if (ch === '(' || ch === '（') { if (open) return false; open = true; }
-        else if (ch === ')' || ch === '）') { if (!open) return false; open = false; }
-    }
-    return !open;
 }
 
 // 自動で作る ChordPro の書き方の版。2: 1 小節だけの変拍子を (2/4)、拍の裏のコード・アクセント (>)、転調の {key:}
@@ -8139,62 +8104,6 @@ async function deleteLibrarySong(m) {
 // ---------------------------------------------------------------------------
 const CHORD_NAME_RE = /^(N\.?C\.?|[A-G][#b]?[^\s@\/]*(\/[A-G][#b]?)?)$/;
 
-function parseChordInput(text, bar) {
-    const tokens = text.trim().split(/\s+/).filter(Boolean);
-    if (!tokens.length) throw new Error('コードを入力してください (伴奏なしは N.C.)');
-    const beats = bar.beats || 4;
-    const items = tokens.map((tok, k) => {
-        let [name, at] = tok.split('@');
-        if (/^N\.?C\.?$/i.test(name)) name = 'N.C.';
-        if (!CHORD_NAME_RE.test(name)) throw new Error(`「${name}」はコード名として読めません`);
-        // 画面は移調して表示しているので、原曲のキーに戻して保存する
-        if (name !== 'N.C.') name = transposeChord(name, -state.transpose, FLAT_KEY_NAMES.has(bar.key || state.song.key));
-        let beat = null;
-        if (at !== undefined) {
-            beat = parseInt(at, 10) - 1;
-            if (!(beat >= 0 && beat < beats)) throw new Error(`「${tok}」の拍は 1〜${beats} で指定してください`);
-        }
-        return { name, beat };
-    });
-    const explicit = items.some(it => it.beat !== null);
-    const sameCount = !explicit && items.length === bar.chords.length;
-    const span = bar.end_sb !== undefined ? (bar.end_sb - bar.start_sb) / beats : null;
-    const chords = [];
-    items.forEach((it, k) => {
-        let beat = sameCount ? bar.chords[k].beat : (it.beat ?? Math.floor(k * beats / items.length));
-        if (k === 0) beat = 0;  // 小節の頭は必ず最初のコード
-        if (chords.length && beat <= chords[chords.length - 1].beat) throw new Error('コードの位置 (拍) が重なっています');
-        const old = sameCount ? bar.chords[k] : null;
-        const c = { name: it.name, beat,
-            start: old ? old.start : (bar.beat_times ? bar.beat_times[beat] : bar.start + (bar.end - bar.start) * beat / beats),
-            end: bar.end };
-        if (old && old.sb !== undefined) c.sb = old.sb;
-        else if (span !== null) c.sb = bar.start_sb + Math.round(beat * span);
-        chords.push(c);
-    });
-    for (let k = 0; k + 1 < chords.length; k++) chords[k].end = chords[k + 1].start;
-    return chords;
-}
-
-async function applyChordEdit(barIdx, text) {
-    const bar = state.song.bars[barIdx];
-    let chords;
-    try {
-        chords = parseChordInput(text, bar);
-    } catch (e) {
-        showToast(e.message, true);
-        renderChordGrid();
-        return;
-    }
-    recordHistory();
-    bar.chords = chords;
-    state.song.chords = state.song.bars.flatMap(b => b.chords.map(c => c.name));
-    state.song.chords_edited = true;
-    renderChordGrid();
-    markStaffPending();
-    showToast(`${barIdx + 1} 小節目のコードを変更しました`);
-}
-
 // コード譜で直した内容は、すぐには五線譜に反映しない (五線譜を開いて「書き起こす」を押したとき・書き出すときに、まとめて反映する)
 function markStaffPending() {
     const s = state.song;
@@ -10262,12 +10171,6 @@ async function rebarFromChordPro(quiet) {
     return true;
 }
 
-// 小節の頭の拍子の書き方 ((2/4)) が変わったか
-function prefixesChanged(a, b) {
-    const p = t => segRanges(t).map(r => (r.text.match(/^\(\d+\/\d+\)/) || [''])[0]).filter(Boolean).join();
-    return p(a) !== p(b);
-}
-
 // 以前の書き方で手直しした ChordPro: 手直し (消した小節・コードの位置) を、保存されている基準の文と比べて曲に反映し、
 // 手直しの文はそのまま残して、新しい書き方の自動の文を基準にする
 async function migrateChordPro() {
@@ -10610,13 +10513,6 @@ function lyricSpans(bi, seg) {
     });
     if (!pts.length || pts[0].t > bar.start + 0.01) pts.unshift({ pos: 0, t: bar.start }); else pts[0].pos = 0;
     return { tok, spans: pts.map((p, k) => ({ from: p.pos, t0: p.t, t1: k + 1 < pts.length ? pts[k + 1].t : bar.end })) };
-}
-
-// よみ (かな) を 1 拍ずつに分ける (ゃ・っ・ー などは前の音にまとめる)
-function moraUnits(kana) {
-    const out = [];
-    for (const ch of kana) { if (out.length && LYR_ATTACH.has(ch)) out[out.length - 1] += ch; else out.push(ch); }
-    return out;
 }
 
 // 曲の中で使っている漢字の言葉のよみ (五線譜の歌詞から) → { 漢字: よみ }
@@ -12497,7 +12393,6 @@ function applyChordRhythmToSame() {
 // コードのチェック: 自信のないコード (AI の確信度) と、同じ名前のセクションどうしのコードの食い違いを知らせる。
 // 直すかどうかは利用者が決める (候補を押す・合わせる側を選ぶ)
 // ---------------------------------------------------------------------------
-let chordCheckTimer = null;
 
 function chordCheckThreshold() {
     return parseFloat($('cc-threshold')?.value) || 0.7;
@@ -12516,31 +12411,6 @@ function unsureChords() {
         out.push({ bar: bi, idx: i, c });
     }));
     return out;
-}
-
-function markUnsureChords() {
-    const box = $('cp-rendered');
-    if (!box || !state.song) return;
-    const list = unsureChords();
-    if (!list.length) return;
-    const shown = box.querySelectorAll('.cp-chord[data-k]');
-    const byTime = [];
-    for (let k = 0; k < shown.length; k++) byTime.push(chordTimeAt(k));
-    const flat = chordFlat();
-    for (const { c } of list) {
-        const k = byTime.findIndex(t => t !== null && Math.abs(t - c.start) < 0.01);
-        if (k < 0) continue;
-        const el = box.querySelector(`.cp-chord[data-k="${k}"]`);
-        if (!el) continue;
-        el.classList.add('cp-unsure');
-        el.title = `AI の確信度 ${Math.round(c.alts[0].p * 100)}% (候補: ` +
-            c.alts.slice(1).map(a => `${transposeChord(a.name, state.transpose, flat)} ${Math.round(a.p * 100)}%`).join('、') + ')';
-    }
-}
-
-function scheduleChordCheck() {
-    clearTimeout(chordCheckTimer);
-    chordCheckTimer = setTimeout(renderChordCheck, 150);
 }
 
 // 番号を除いたセクション名 (1-A → A、2-サビ → サビ)。同じものを「同じ形のはず」とみなす
