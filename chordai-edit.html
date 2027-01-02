@@ -1415,6 +1415,7 @@ html[data-theme^="m-"][data-theme$="-light"] .key-strip { background:var(--c-pan
 .m3 .lib-more { min-width:44px; min-height:44px; border-color:transparent; background:none }
 .m3 .lib-item:not(.unfinished) .lib-actions { display:none; position:absolute; right:4px; top:48px; z-index:6; flex-direction:column; flex-wrap:nowrap; max-width:none; gap:0; min-width:176px; padding:8px; border:1px solid var(--c-border2); border-radius:12px; background:var(--c-solid,var(--c-panel)); box-shadow:0 8px 24px rgba(0,0,0,.4) }
 .m3 .lib-item.menu .lib-actions { display:flex !important }
+.m3 .lib-time { padding:8px 16px; font-size:.8125rem; line-height:1.5; color:var(--c-m1); white-space:nowrap }
 .m3 .lib-item:not(.unfinished) .lib-actions .tool-btn { min-height:44px; border-color:transparent !important; background:none; text-align:left; font-size:.875rem }
 .m3 .lib-item:not(.unfinished) .lib-actions .tool-btn:hover { background:var(--c-border) }
 .m3 .lib-actions .danger { color:#f87171 }
@@ -7929,6 +7930,11 @@ function formatDate(sec) {
     return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
+function formatTook(sec) {  // 185 → 3分5秒
+    sec = Math.round(sec);
+    return (sec >= 60 ? Math.floor(sec / 60) + '分' : '') + sec % 60 + '秒';
+}
+
 async function loadLibrary() {
     const box = $('library-list');
     if (!state.library) box.innerHTML = '<div class="result-msg">読み込み中…</div>';
@@ -7987,6 +7993,7 @@ function renderLibrary() {
             <div class="lib-meta">${m.completed ? '' : '<span class="lib-badge">作成中</span>'}<span title="キー">${escapeHtml(m.key || '')}</span><span title="テンポ (BPM)">${m.tempo || ''}</span><span title="長さ">${m.duration ? formatTime(m.duration) : ''}</span><span title="更新日">${new Date((m.updated || m.created) * 1000).toLocaleDateString('ja-JP')}</span></div>
             <button class="icon-btn lib-more" aria-haspopup="true" aria-expanded="false" aria-label="${escapeHtml(m.song_title || m.title || '曲')}の操作" title="完成・再解析・名前変更・削除">⋯</button>
             <div class="lib-actions">
+                ${m.jazz ? '' : `<div class="lib-time">解析時間 ${m.analysis ? formatTook(m.analysis.seconds) + `<br>${formatDate(m.analysis.finished)} に完了` : '記録なし'}</div>`}
                 <button class="tool-btn" data-act="complete" aria-pressed="${!!m.completed}" style="${m.completed ? 'border-color:#10b981' : ''}">${m.completed ? '✓ 完成済み' : '完成にする'}</button>
                 <button class="tool-btn" data-act="open">開く</button>
                 <button class="tool-btn" data-act="reanalyze" ${m.jazz?"hidden":""} title="音源・歌詞・セクションの区切りをスタジオに読み込みます。直してから解析できます (元の曲は残ります)">再解析</button>
